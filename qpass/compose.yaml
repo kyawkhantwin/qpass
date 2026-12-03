@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: qpass
+      POSTGRES_USER: qpass
+      POSTGRES_PASSWORD: qpass
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "qpass", "-d", "qpass"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./dev/bootstrap.sql:/docker-entrypoint-initdb.d/00-bootstrap.sql:ro
+      - ./migrations/001_queue.up.sql:/docker-entrypoint-initdb.d/01-queue.sql:ro
+volumes:
+  postgres-data:

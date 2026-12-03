@@ -1,0 +1,23 @@
+services:
+  qms-admin:
+    image: qms-admin:${QMS_IMAGE_TAG:-local}
+    restart: unless-stopped
+    env_file: admin.env
+    ports: ["127.0.0.1:3000:3000"]
+    networks: [qms]
+  qms-cashier:
+    image: qms-cashier:${QMS_IMAGE_TAG:-local}
+    restart: unless-stopped
+    env_file: cashier.env
+    ports: ["127.0.0.1:3001:3000"]
+    networks: [qms]
+  qms-display:
+    image: qms-display:${QMS_IMAGE_TAG:-local}
+    restart: unless-stopped
+    env_file: display.env
+    ports: ["127.0.0.1:3002:3000"]
+    networks: [qms]
+
+networks:
+  qms:
+    external: true

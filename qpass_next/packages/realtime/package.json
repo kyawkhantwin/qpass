@@ -1,0 +1,13 @@
+{
+  "name": "@qms/realtime",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./client": "./src/client.ts"
+  },
+  "dependencies": {
+    "@qms/api-client": "workspace:*",
+    "@qms/contracts": "workspace:*"
+  }
+}

@@ -1,0 +1,49 @@
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Node.js / pnpm / Next.js / Turborepo
+node_modules/
+.pnpm-store/
+.next/
+out/
+dist/
+coverage/
+.turbo/
+*.tsbuildinfo
+
+# Go build and test artifacts
+/qpass/bin/
+/qpass/tmp/
+/qpass/coverage.out
+/qpass/*.test
+
+# Kotlin / Gradle / Android Studio
+/.gradle/
+/build/
+/qpass_koltin/.gradle/
+/qpass_koltin/**/build/
+/qpass_koltin/local.properties
+*.iml
+.idea/
+
+# Local data and logs
+*.log
+*.pid
+*.seed
+*.sqlite
+*.sqlite3
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
+
+# Local Android SDK configuration
+local.properties
+

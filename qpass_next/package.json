@@ -1,0 +1,29 @@
+{
+  "name": "qms-web",
+  "private": true,
+  "packageManager": "pnpm@10.15.0",
+  "engines": {
+    "node": "^22.0.0 || ^24.0.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "dev:admin": "turbo run dev --filter=@qms/admin",
+    "dev:cashier": "turbo run dev --filter=@qms/cashier",
+    "dev:display": "turbo run dev --filter=@qms/display",
+    "build:admin": "turbo run build --filter=@qms/admin",
+    "build:cashier": "turbo run build --filter=@qms/cashier",
+    "build:display": "turbo run build --filter=@qms/display",
+    "test:e2e": "playwright test --config tests/e2e/playwright.config.ts"
+  },
+  "devDependencies": {
+    "turbo": "^2.0.0",
+    "prettier": "^3.0.0",
+    "@playwright/test": "^1.0.0"
+  }
+}

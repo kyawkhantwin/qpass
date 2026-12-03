@@ -1,0 +1,229 @@
+openapi: 3.1.0
+info:
+  title: QPass Queue Management System API
+  version: 1.0.0
+  description: Pure Go native net/http backend for multi-branch Queue Management System.
+servers:
+  - url: https://api.qms.example.com
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+paths:
+  /health/live:
+    get:
+      security: []
+      summary: Liveness probe
+      responses:
+        '200': { description: Process is running }
+  /health/ready:
+    get:
+      security: []
+      summary: Readiness probe (PostgreSQL connectivity)
+      responses:
+        '200': { description: Ready }
+        '503': { description: Unavailable or draining }
+  /api/v1/auth/login:
+    post:
+      security: []
+      summary: Staff login
+      responses:
+        '200': { description: Bearer access token and principal }
+        '401': { description: Invalid credentials }
+  /api/v1/auth/device/login:
+    post:
+      security: []
+      summary: Kiosk/TV device login
+      responses:
+        '200': { description: Device bearer access token and principal }
+        '401': { description: Invalid credentials }
+  /api/v1/auth/me:
+    get:
+      summary: Current authenticated principal
+      responses:
+        '200': { description: Principal details }
+  /api/v1/auth/change-password:
+    post:
+      summary: Change current staff password and revoke tokens
+      responses:
+        '200': { description: Password changed }
+  /api/v1/auth/logout-all:
+    post:
+      summary: Revoke all tokens for current staff account
+      responses:
+        '200': { description: Tokens revoked }
+  /api/v1/admin/branches:
+    get:
+      summary: List branches (SUPER_ADMIN)
+      responses: { '200': { description: Paginated branches } }
+    post:
+      summary: Create branch (SUPER_ADMIN)
+      responses: { '201': { description: Branch created } }
+  /api/v1/admin/branches/{id}:
+    get:
+      summary: Get branch (SUPER_ADMIN)
+      responses: { '200': { description: Branch details } }
+    patch:
+      summary: Update branch (SUPER_ADMIN)
+      responses: { '200': { description: Branch updated } }
+  /api/v1/admin/branches/{id}/status:
+    patch:
+      summary: Activate or deactivate branch (SUPER_ADMIN)
+      responses: { '200': { description: Branch status updated } }
+  /api/v1/admin/users:
+    get:
+      summary: List branch-scoped staff users
+      responses: { '200': { description: Paginated users } }
+    post:
+      summary: Create staff user
+      responses: { '201': { description: User created } }
+  /api/v1/admin/users/{id}:
+    get:
+      summary: Get staff user
+      responses: { '200': { description: User details } }
+    patch:
+      summary: Update staff user
+      responses: { '200': { description: User updated } }
+  /api/v1/admin/services:
+    get:
+      summary: List branch services
+      responses: { '200': { description: Paginated services } }
+    post:
+      summary: Create branch service
+      responses: { '201': { description: Service created } }
+  /api/v1/admin/services/{id}:
+    get:
+      summary: Get branch service
+      responses: { '200': { description: Service details } }
+    patch:
+      summary: Update branch service
+      responses: { '200': { description: Service updated } }
+  /api/v1/admin/counters:
+    get:
+      summary: List branch counters
+      responses: { '200': { description: Paginated counters } }
+    post:
+      summary: Create branch counter
+      responses: { '201': { description: Counter created } }
+  /api/v1/admin/counters/{id}:
+    get:
+      summary: Get branch counter
+      responses: { '200': { description: Counter details } }
+    patch:
+      summary: Update branch counter
+      responses: { '200': { description: Counter updated } }
+  /api/v1/admin/counters/{id}/services:
+    put:
+      summary: Replace counter service assignments
+      responses: { '200': { description: Counter services updated } }
+  /api/v1/admin/counters/{id}/operator:
+    put:
+      summary: Assign or unassign counter operator
+      responses: { '200': { description: Counter operator updated } }
+  /api/v1/admin/tickets:
+    get:
+      summary: List branch tickets
+      responses: { '200': { description: Paginated tickets } }
+  /api/v1/admin/tickets/{id}/events:
+    get:
+      summary: List ticket audit events
+      responses: { '200': { description: Paginated ticket events } }
+  /api/v1/admin/tickets/{id}/cancel:
+    post:
+      summary: Cancel eligible ticket
+      responses: { '200': { description: Ticket cancelled } }
+  /api/v1/admin/dashboard:
+    get:
+      summary: Branch live dashboard metrics
+      responses: { '200': { description: Dashboard snapshot } }
+  /api/v1/admin/reports/summary:
+    get:
+      summary: Branch summary, service, counter, and peak-hour report
+      responses: { '200': { description: Summary report } }
+  /api/v1/kiosk/services:
+    get:
+      summary: List active branch services for kiosk
+      responses: { '200': { description: Active services } }
+  /api/v1/kiosk/tickets:
+    post:
+      summary: Generate idempotent queue ticket
+      responses:
+        '201': { description: Ticket created }
+        '200': { description: Idempotent replay }
+  /api/v1/kiosk/tickets/{id}:
+    get:
+      summary: Retrieve kiosk-created ticket for reprint
+      responses: { '200': { description: Ticket details } }
+  /api/v1/counter/me:
+    get:
+      summary: Get authenticated operator's assigned counter
+      responses: { '200': { description: Assigned counter } }
+  /api/v1/counter/queue:
+    get:
+      summary: List waiting tickets eligible for operator's counter
+      responses: { '200': { description: Paginated waiting queue } }
+  /api/v1/counter/current-ticket:
+    get:
+      summary: Get active ticket on operator's counter
+      responses: { '200': { description: Active ticket or null } }
+  /api/v1/counter/open:
+    post:
+      summary: Open assigned counter
+      responses: { '200': { description: Counter opened } }
+  /api/v1/counter/close:
+    post:
+      summary: Close assigned counter
+      responses: { '200': { description: Counter closed } }
+  /api/v1/counter/pause:
+    post:
+      summary: Pause assigned counter
+      responses: { '200': { description: Counter paused } }
+  /api/v1/counter/resume:
+    post:
+      summary: Resume paused counter
+      responses: { '200': { description: Counter resumed } }
+  /api/v1/counter/call-next:
+    post:
+      summary: Claim and call next waiting ticket
+      responses: { '200': { description: Called ticket or QUEUE_EMPTY } }
+  /api/v1/counter/tickets/{id}/recall:
+    post:
+      summary: Recall current called ticket
+      responses: { '200': { description: Ticket recalled } }
+  /api/v1/counter/tickets/{id}/start:
+    post:
+      summary: Start serving called ticket
+      responses: { '200': { description: Ticket serving } }
+  /api/v1/counter/tickets/{id}/complete:
+    post:
+      summary: Complete serving ticket
+      responses: { '200': { description: Ticket completed } }
+  /api/v1/counter/tickets/{id}/skip:
+    post:
+      summary: Skip called ticket
+      responses: { '200': { description: Ticket skipped } }
+  /api/v1/counter/tickets/{id}/requeue:
+    post:
+      summary: Return skipped ticket to waiting queue
+      responses: { '200': { description: Ticket requeued } }
+  /api/v1/counter/tickets/{id}/transfer:
+    post:
+      summary: Transfer ticket to another active branch service
+      responses: { '200': { description: Ticket transferred } }
+  /api/v1/display/state:
+    get:
+      summary: Authoritative TV display snapshot
+      responses: { '200': { description: Display state } }
+  /api/v1/realtime/ticket:
+    post:
+      summary: Issue short-lived single-use WebSocket connection ticket
+      responses: { '200': { description: Connection ticket } }
+  /api/v1/ws:
+    get:
+      security: []
+      summary: WebSocket upgrade endpoint using ?ticket=
+      responses: { '101': { description: Switching Protocols } }

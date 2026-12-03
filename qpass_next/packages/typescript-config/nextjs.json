@@ -1,0 +1,11 @@
+{
+  "extends": "./react-library.json",
+  "compilerOptions": {
+    "incremental": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ]
+  }
+}

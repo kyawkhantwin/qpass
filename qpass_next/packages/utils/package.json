@@ -1,0 +1,13 @@
+{
+  "name": "@qms/utils",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./date": "./src/date.ts",
+    "./duration": "./src/duration.ts"
+  },
+  "scripts": {
+    "test": "node --test test/formatting.test.mjs"
+  }
+}

@@ -4,19 +4,33 @@ import { ServiceTimer } from "./service-timer"
 import { useEffect, useRef, useState } from "react"
 import { useForm } from "react-hook-form"
 import { createRealtimeConnection } from "@qms/realtime/client"
+import { setRealtimeStatus, useRealtimeStatus } from "@qms/realtime/status"
 import { issueRealtimeTicket } from "@qms/api-client/endpoints/display"
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@qms/ui/components/sheet"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@qms/ui/components/dialog"
 import { Input } from "@qms/ui/components/input"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { counterApi } from "@qms/api-client/endpoints/counter"
 import { ApiError } from "@qms/api-client/core/error"
 import { Button } from "@qms/ui/components/button"
+import { Badge } from "@qms/ui/components/badge"
+import { ThemeToggle } from "@qms/ui/components/theme-toggle"
 import { SignOutButton } from "@qms/ui/components/sign-out-button"
+import { useSignOut } from "@qms/auth/client/use-sign-out"
+import { ConnectionIndicator } from "@qms/ui/patterns/connection-indicator"
+import { toast } from "@qms/ui/components/sonner"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@qms/ui/components/select"
 
 type Command = "open" | "close" | "pause" | "resume" | "next" | "recall" | "start" | "complete" | "skip"
 const labels: Record<Command, string> = {
-  open: "Open counter", close: "Close counter", pause: "Pause", resume: "Resume",
-  next: "Call next", recall: "Recall", start: "Start service", complete: "Complete service", skip: "Skip ticket",
+  open: "Open counter",
+  close: "Close counter",
+  pause: "Pause",
+  resume: "Resume",
+  next: "Call next",
+  recall: "Recall",
+  start: "Start service",
+  complete: "Complete service",
+  skip: "Skip ticket",
 }
 
 export function CounterWorkspace({ scope, csrf }: { scope: string; csrf: string }) {
@@ -24,21 +38,57 @@ export function CounterWorkspace({ scope, csrf }: { scope: string; csrf: string 
   const lock = useRef(false)
   const [transferOpen, setTransferOpen] = useState(false)
   const [online, setOnline] = useState(true)
+  const realtimeStatus = useRealtimeStatus((state) => state.status)
+  const signOut = useSignOut(csrf)
   const transferForm = useForm({ defaultValues: { service: "", reason: "" } })
   const key = ["counter", scope]
-  const counter = useQuery({ queryKey: [...key, "assignment"], queryFn: ({ signal }) => counterApi.counter(signal), refetchInterval: 10_000 })
-  const ticket = useQuery({ queryKey: [...key, "current"], queryFn: ({ signal }) => counterApi.current(signal), enabled: counter.isSuccess, refetchInterval: 10_000 })
-  const queue = useQuery({ queryKey: [...key, "queue"], queryFn: ({ signal }) => counterApi.queue(signal), enabled: counter.isSuccess, refetchInterval: 10_000 })
+  const counter = useQuery({
+    queryKey: [...key, "assignment"],
+    queryFn: ({ signal }) => counterApi.counter(signal),
+    refetchInterval: 10_000,
+  })
+  const ticket = useQuery({
+    queryKey: [...key, "current"],
+    queryFn: ({ signal }) => counterApi.current(signal),
+    enabled: counter.isSuccess,
+    refetchInterval: 10_000,
+  })
+  const queue = useQuery({
+    queryKey: [...key, "queue"],
+    queryFn: ({ signal }) => counterApi.queue(signal),
+    enabled: counter.isSuccess,
+    refetchInterval: 10_000,
+  })
   const current = ticket.data?.data.ticket
   const assignment = counter.data?.data
+  const destinationServices = (assignment?.services ?? []).filter(
+    (service) => service.is_active && service.id !== current?.service_id,
+  )
   const error = counter.error ?? ticket.error ?? queue.error
-  const commands: Command[] = current?.status === "CALLED" ? ["start", "recall", "skip"] :
-    current?.status === "SERVING" ? ["complete"] :
-    assignment?.status === "CLOSED" ? ["open"] :
-    assignment?.status === "PAUSED" ? ["resume", "close"] :
-    assignment?.status === "OPEN" ? ["next", "pause", "close"] : []
-  const canExecute = online && assignment?.is_active === true && counter.isSuccess && ticket.isSuccess && queue.isSuccess && !ticket.isFetching
+  const commands: Command[] =
+    current?.status === "CALLED"
+      ? ["start", "recall", "skip"]
+      : current?.status === "SERVING"
+        ? ["complete"]
+        : assignment?.status === "CLOSED"
+          ? ["open"]
+          : assignment?.status === "PAUSED"
+            ? ["resume", "close"]
+            : assignment?.status === "OPEN"
+              ? ["next", "pause", "close"]
+              : []
+  const canExecute =
+    online &&
+    assignment?.is_active === true &&
+    counter.isSuccess &&
+    ticket.isSuccess &&
+    queue.isSuccess &&
+    !ticket.isFetching
   const expired = error instanceof ApiError && error.status === 401
+  const unassigned =
+    counter.error instanceof ApiError &&
+    counter.error.status === 404 &&
+    counter.error.code === "RESOURCE_NOT_FOUND"
   const branchId = assignment?.branch_id
   const endpoint = process.env.NEXT_PUBLIC_WS_URL
 
@@ -71,9 +121,13 @@ export function CounterWorkspace({ scope, csrf }: { scope: string; csrf: string 
       }, 200)
     }
     const connection = createRealtimeConnection({
-      branchId, websocketUrl: endpoint,
+      branchId,
+      websocketUrl: endpoint,
       issueTicket: (signal) => issueRealtimeTicket(csrf, signal),
-      onStatus: (status) => { if (status === "CONNECTED") reconcile() },
+      onStatus: (status) => {
+        setRealtimeStatus(status)
+        if (status === "CONNECTED") reconcile()
+      },
       onEvent: reconcile,
     })
     connection.start()
@@ -84,8 +138,10 @@ export function CounterWorkspace({ scope, csrf }: { scope: string; csrf: string 
   }, [branchId, client, csrf, endpoint, expired, scope])
 
   const transfer = useMutation({
-    mutationFn: ({ id, service, reason }: { id: string; service: string; reason: string }) => counterApi.transfer(id, service, reason, csrf),
+    mutationFn: ({ id, service, reason }: { id: string; service: string; reason: string }) =>
+      counterApi.transfer(id, service, reason, csrf),
     onSuccess: () => {
+      toast.success("Ticket transferred")
       setTransferOpen(false)
       transferForm.reset()
     },
@@ -107,6 +163,9 @@ export function CounterWorkspace({ scope, csrf }: { scope: string; csrf: string 
       }
       return "Action confirmed."
     },
+    onSuccess: (message) => {
+      if (message !== "No customers are waiting.") toast.success(message)
+    },
     onSettled: async () => {
       try {
         await client.invalidateQueries({ queryKey: key })
@@ -117,63 +176,263 @@ export function CounterWorkspace({ scope, csrf }: { scope: string; csrf: string 
   })
 
   return (
-    <main className="mx-auto max-w-6xl space-y-8 px-6 py-10">
-      <header className="flex items-start justify-between gap-4">
-        <div><h1 className="text-3xl font-semibold">{assignment?.name ?? "Counter workspace"}</h1><p className="text-muted-foreground">{assignment?.status}</p></div>
-        <SignOutButton csrf={csrf} />
+    <main className="mx-auto max-w-screen-2xl space-y-5 px-4 py-5 sm:px-8">
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+        <div>
+          <h1 className="text-3xl font-semibold">{assignment?.name ?? "Counter workspace"}</h1>
+          {assignment && (
+            <div className="mt-2 flex items-center gap-2">
+              <span className="text-sm text-muted-foreground">{assignment.code}</span>
+              <Badge variant={assignment.status === "OPEN" ? "default" : "secondary"}>
+                {assignment.status}
+              </Badge>
+            </div>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <SignOutButton onSignOut={signOut.signOut} pending={signOut.pending} error={signOut.error} />
+        </div>
       </header>
-      {!online && <p role="alert">Connection lost. Queue actions will resume after synchronization.</p>}
-      {error && <p role="alert">{error instanceof ApiError && error.status === 401 ? <a href="/login">Your session expired. Sign in again.</a> : "Queue data is unavailable. Any displayed ticket may be stale."}</p>}
-      {counter.isPending && <p role="status">Loading counter assignment…</p>}
-      <div className="grid gap-6 md:grid-cols-[2fr_1fr]">
-        <section className="space-y-5 rounded-xl border border-border p-6" aria-label="Current ticket">
-          <h2 className="text-lg font-medium">Current ticket</h2>
-          <p className="text-6xl font-bold tabular-nums">{current?.ticket_number ?? "—"}</p>
-          <p>{current ? [current.service_name, current.status].filter(Boolean).join(" · ") : "No active ticket"}</p>
-          {current?.status === "SERVING" && current.started_at && <ServiceTimer startedAt={current.started_at} />}
-          <div className="flex flex-wrap gap-2">{commands.map((action) => (
-            <Button key={action} disabled={!canExecute || mutation.isPending || transfer.isPending || transferOpen} onClick={() => {
-              if (lock.current || !canExecute || !commands.includes(action)) return
-              lock.current = true
-              mutation.mutate(action)
-            }}>{labels[action]}</Button>
-          ))}</div>
-          {current && (current.status === "CALLED" || current.status === "SERVING") && <Button variant="outline" disabled={!canExecute || mutation.isPending || transfer.isPending} onClick={() => setTransferOpen(true)}>Transfer ticket</Button>}
-          {transfer.isSuccess && <p role="status">Transfer confirmed.</p>}
-          {mutation.isPending && <p role="status">Confirming with the queue service…</p>}
-          {mutation.isError && <p role="alert">{mutation.error.message}</p>}
-          {mutation.isSuccess && <p role="status">{mutation.data}</p>}
+      {unassigned ? (
+        <section className="space-y-3 rounded-xl border border-border bg-card p-6 text-card-foreground">
+          <h2 className="text-lg font-semibold">No counter assigned</h2>
+          <p className="text-muted-foreground">
+            Ask your branch administrator to assign your account to a counter. Then check again to load your
+            workspace.
+          </p>
+          <Button variant="outline" loading={counter.isFetching} onClick={() => void counter.refetch()}>
+            Check assignment
+          </Button>
         </section>
-        <section className="space-y-4 rounded-xl border border-border p-6">
-          <h2 className="text-lg font-medium">Waiting queue <span className="tabular-nums">{queue.data?.pagination.total}</span></h2>
-          {queue.isLoading ? <p role="status">Loading queue…</p> : <ul className="divide-y divide-border">{queue.data?.data.map((item) => <li key={item.id} className="flex justify-between gap-2 py-2"><strong>{item.ticket_number}</strong><span>{item.service_name}</span></li>)}</ul>}
-          {queue.isSuccess && !queue.data.data.length && <p>No customers are waiting.</p>}
-        </section>
-      </div>
-      <Sheet open={transferOpen && Boolean(current)} onOpenChange={(open) => {
-        if (!transfer.isPending) setTransferOpen(open)
-      }}>
-        <SheetContent>
-          <SheetTitle className="text-xl font-semibold">Transfer ticket {current?.ticket_number}</SheetTitle>
-          <SheetDescription className="mb-5 text-sm text-muted-foreground">Send the active ticket to an authorized service at this branch.</SheetDescription>
-          <form className="grid gap-4" onSubmit={transferForm.handleSubmit(async ({ service, reason }) => {
-            if (!current || !canExecute || lock.current) return
-            lock.current = true
-            try {
-              await transfer.mutateAsync({ id: current.id, service: service.trim(), reason: reason.trim() })
-            } catch (error) {
-              transferForm.setError("root", { message: error instanceof Error ? error.message : "Transfer failed." })
-            } finally {
-              lock.current = false
+      ) : (
+        <>
+          <ConnectionIndicator
+            label={
+              realtimeStatus === "CONNECTED"
+                ? "Live updates connected"
+                : realtimeStatus === "AUTH_REQUIRED"
+                  ? "Sign in required"
+                  : online
+                    ? "Syncing queue updates"
+                    : "Offline · reconnecting"
             }
-          })}>
-            <label className="grid gap-1">Destination service ID<Input required {...transferForm.register("service")} /></label>
-            <label className="grid gap-1">Reason<Input required maxLength={500} {...transferForm.register("reason")} /></label>
-            {transferForm.formState.errors.root && <p role="alert">{transferForm.formState.errors.root.message}</p>}
-            <Button type="submit" disabled={transferForm.formState.isSubmitting || !canExecute}>Confirm transfer</Button>
-          </form>
-        </SheetContent>
-      </Sheet>
+            tone={
+              realtimeStatus === "CONNECTED"
+                ? "positive"
+                : !online || realtimeStatus === "AUTH_REQUIRED"
+                  ? "negative"
+                  : "warning"
+            }
+          />
+          {!online && <p role="alert">Connection lost. Queue actions will resume after synchronization.</p>}
+          {error && (
+            <p role="alert">
+              {error instanceof ApiError && error.status === 401 ? (
+                <a href="/login">Your session expired. Sign in again.</a>
+              ) : (
+                "Queue data is unavailable. Any displayed ticket may be stale."
+              )}
+            </p>
+          )}
+          {counter.isPending && <p role="status">Loading counter assignment…</p>}
+          <div className="grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <section
+              className="space-y-5 rounded-xl border border-border bg-card p-5 text-card-foreground sm:p-6 md:sticky md:top-4"
+              aria-label="Current ticket"
+            >
+              {assignment?.status === "CLOSED" && !current ? (
+                <div className="space-y-2">
+                  <h2 className="text-xl font-semibold">Your counter is closed</h2>
+                  <p className="text-muted-foreground">Open {assignment.name} to begin serving customers.</p>
+                  <p className="text-sm text-muted-foreground">
+                    {(assignment.services ?? [])
+                      .filter((service) => service.is_active)
+                      .map((service) => service.name)
+                      .join(", ") || "No active services assigned"}
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <h2 className="text-lg font-medium">Current ticket</h2>
+                  <p className="text-[clamp(4rem,8vw,6rem)] leading-none font-bold tracking-tight text-primary tabular-nums">
+                    {current?.ticket_number ?? "—"}
+                  </p>
+                  <p>
+                    {current
+                      ? [current.service_name, current.status].filter(Boolean).join(" · ")
+                      : error || ticket.isPending
+                        ? "Waiting for current ticket information."
+                        : "No ticket assigned to this counter. Select Call next when you’re ready."}
+                  </p>
+                </>
+              )}
+              {current?.status === "SERVING" && current.started_at && (
+                <ServiceTimer startedAt={current.started_at} />
+              )}
+              <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+                {commands.map((action) => (
+                  <Button
+                    key={action}
+                    size="lg"
+                    className="min-h-12 text-base"
+                    variant={
+                      action === "skip" || action === "close" || action === "pause" || action === "recall"
+                        ? "outline"
+                        : "default"
+                    }
+                    loading={mutation.isPending && mutation.variables === action}
+                    disabled={!canExecute || mutation.isPending || transfer.isPending || transferOpen}
+                    onClick={() => {
+                      if (lock.current || !canExecute || !commands.includes(action)) return
+                      lock.current = true
+                      mutation.mutate(action)
+                    }}
+                  >
+                    {labels[action]}
+                  </Button>
+                ))}
+              </div>
+              {current && (current.status === "CALLED" || current.status === "SERVING") && (
+                <Button
+                  variant="outline"
+                  disabled={!canExecute || mutation.isPending || transfer.isPending}
+                  onClick={() => {
+                    transferForm.setValue("service", destinationServices[0]?.id ?? "", {
+                      shouldValidate: true,
+                    })
+                    setTransferOpen(true)
+                  }}
+                >
+                  Transfer ticket
+                </Button>
+              )}
+              {transfer.isSuccess && <p role="status">Transfer confirmed.</p>}
+              {mutation.isPending && <p role="status">Confirming with the queue service…</p>}
+              {mutation.isError && <p role="alert">{mutation.error.message}</p>}
+              {mutation.isSuccess && <p role="status">{mutation.data}</p>}
+            </section>
+            <section className="space-y-4 rounded-xl border border-border bg-card p-5 text-card-foreground sm:p-6">
+              <h2
+                id="waiting-queue-heading"
+                className="flex items-center justify-between gap-3 text-lg font-medium"
+              >
+                Waiting queue
+                {queue.data && (
+                  <Badge variant="secondary" className="tabular-nums">
+                    {queue.data.pagination.total}
+                  </Badge>
+                )}
+              </h2>
+              {queue.isLoading ? (
+                <p role="status">Loading queue…</p>
+              ) : (
+                <ul
+                  aria-labelledby="waiting-queue-heading"
+                  tabIndex={queue.data?.data.length ? 0 : undefined}
+                  className="max-h-[min(45dvh,22rem)] divide-y divide-border overflow-y-auto overscroll-contain rounded-sm pr-2 focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  {queue.data?.data.map((item) => (
+                    <li key={item.id} className="flex justify-between gap-2 py-2">
+                      <strong>{item.ticket_number}</strong>
+                      <span>{item.service_name}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {queue.data && queue.data.data.length < queue.data.pagination.total && (
+                <p className="text-sm text-muted-foreground">
+                  Showing {queue.data.data.length} of {queue.data.pagination.total} waiting tickets.
+                </p>
+              )}
+              {queue.isSuccess && !queue.data.data.length && <p>No customers are waiting.</p>}
+            </section>
+          </div>
+          <Dialog
+            open={transferOpen && Boolean(current)}
+            onOpenChange={(open) => {
+              if (!transfer.isPending) setTransferOpen(open)
+            }}
+          >
+            <DialogContent>
+              <DialogTitle className="text-xl font-semibold">
+                Transfer ticket {current?.ticket_number}
+              </DialogTitle>
+              <DialogDescription className="mb-5 text-sm text-muted-foreground">
+                Send the active ticket to an authorized service at this branch.
+              </DialogDescription>
+              {!destinationServices.length && (
+                <p className="mb-4 rounded-md border border-border bg-muted p-3 text-sm text-muted-foreground">
+                  No other active services are assigned to this counter. Ask an administrator to update this
+                  counter’s service assignments.
+                </p>
+              )}
+              <form
+                className="grid gap-4"
+                onSubmit={transferForm.handleSubmit(async ({ service, reason }) => {
+                  if (!current || !canExecute || transfer.isPending) return
+                  try {
+                    await transfer.mutateAsync({
+                      id: current.id,
+                      service: service.trim(),
+                      reason: reason.trim(),
+                    })
+                  } catch (error) {
+                    transferForm.setError("root", {
+                      message: error instanceof Error ? error.message : "Transfer failed.",
+                    })
+                  }
+                })}
+              >
+                <label className="grid gap-1">
+                  Destination service
+                  <Select
+                    value={transferForm.watch("service")}
+                    onValueChange={(service) =>
+                      transferForm.setValue("service", service, { shouldValidate: true })
+                    }
+                    disabled={!destinationServices.length || transfer.isPending}
+                  >
+                    <SelectTrigger aria-label="Destination service">
+                      <SelectValue placeholder="Choose a service" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {destinationServices.map((service) => (
+                        <SelectItem key={service.id} value={service.id}>
+                          {service.name} ({service.prefix})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </label>
+                <label className="grid gap-1">
+                  Reason
+                  <Input required maxLength={500} {...transferForm.register("reason")} />
+                </label>
+                {transferForm.formState.errors.root && (
+                  <p role="alert">{transferForm.formState.errors.root.message}</p>
+                )}
+                <div className="flex flex-wrap justify-start gap-2 border-t border-border pt-3">
+                  <Button
+                    type="submit"
+                    loading={transfer.isPending}
+                    disabled={!canExecute || !destinationServices.length || !transferForm.watch("service")}
+                  >
+                    Confirm transfer
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={transfer.isPending}
+                    onClick={() => setTransferOpen(false)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </>
+      )}
     </main>
   )
 }

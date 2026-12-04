@@ -4,10 +4,15 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./client": "./src/client.ts"
+    "./client": "./src/client.ts",
+    "./status": "./src/status.ts"
   },
   "dependencies": {
     "@qms/api-client": "workspace:*",
-    "@qms/contracts": "workspace:*"
+    "@qms/contracts": "workspace:*",
+    "zustand": "5.1.0"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
   }
 }

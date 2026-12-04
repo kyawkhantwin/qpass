@@ -175,7 +175,21 @@ func (s *Service) VerifyPrincipal(ctx context.Context, p identity.Principal) err
 		}
 		return nil
 	}
-	d := s.devices[p.Subject]
+	d, configured := s.devices[p.Subject]
+	if !configured && p.DeviceType == identity.TV {
+		repo, ok := s.repo.(Postgres)
+		id, err := uuid.Parse(p.Subject)
+		if !ok || err != nil {
+			return ErrUnauthorized
+		}
+		err = repo.DB.QueryRow(ctx, `SELECT d.code_hash FROM paired_displays d JOIN branches b ON b.id = d.branch_id
+			WHERE d.id = $1 AND d.branch_id::text = $2 AND d.paired_at IS NOT NULL AND b.is_active`,
+			id.String(), p.BranchID).Scan(&d.Hash)
+		if err != nil || p.DeviceRevision != s.tokens.DeviceRevision(d.Hash) {
+			return ErrUnauthorized
+		}
+		return nil
+	}
 	if !d.Active || d.Branch != p.BranchID || d.Type != p.DeviceType || p.DeviceRevision != s.tokens.DeviceRevision(d.Hash) {
 		return ErrUnauthorized
 	}

@@ -2,6 +2,7 @@
   "name": "@qms/display",
   "version": "0.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev -p 3002",
     "start": "next start -p 3002",
@@ -11,29 +12,29 @@
     "test": "node --test test/announcement-queue.test.mjs"
   },
   "dependencies": {
+    "@hookform/resolvers": "^5.0.0",
+    "@qms/api-client": "workspace:*",
+    "@qms/auth": "workspace:*",
+    "@qms/query": "workspace:*",
+    "@qms/realtime": "workspace:*",
+    "@qms/ui": "workspace:*",
+    "@qms/utils": "workspace:*",
+    "@tanstack/react-query": "^5.0.0",
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "@qms/ui": "workspace:*",
-    "@qms/auth": "workspace:*",
-    "@qms/query": "workspace:*",
-    "@qms/api-client": "workspace:*",
-    "@qms/realtime": "workspace:*",
-    "@tanstack/react-query": "^5.0.0",
-    "@hookform/resolvers": "^5.0.0",
     "react-hook-form": "^7.0.0",
-    "zustand": "^5.0.0",
-    "@qms/utils": "workspace:*"
+    "zustand": "^5.0.0"
   },
   "devDependencies": {
     "@qms/eslint-config": "workspace:*",
     "@qms/typescript-config": "workspace:*",
     "@tailwindcss/postcss": "4.3.3",
-    "tailwindcss": "4.3.3",
-    "typescript": "5.9.3",
-    "eslint": "10.16.0",
     "@types/node": "20.19.43",
     "@types/react": "19.3.3",
-    "@types/react-dom": "19.3.0"
+    "@types/react-dom": "19.3.0",
+    "eslint": "9.39.2",
+    "tailwindcss": "4.3.3",
+    "typescript": "5.9.3"
   }
 }

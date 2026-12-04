@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: qpass
       POSTGRES_PASSWORD: qpass
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:5433:5432"
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "qpass", "-d", "qpass"]
       interval: 2s

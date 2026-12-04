@@ -19,6 +19,11 @@ export const backendLoginResponseSchema = apiSuccessSchema(z.object({
 }))
 
 export const displaySetupSchema = z.strictObject({ code: z.string().min(24).max(256) })
+export const createDisplayPairingSchema = z.strictObject({
+  branch_id: z.uuid(),
+  name: z.string().trim().min(1).max(100),
+})
+export const displayPairingSchema = z.object({ code: z.string().regex(/^[a-f0-9]{48}$/) })
 
 export const changePasswordSchema = z.strictObject({
   current_password: z.string().min(1).refine((value) => new TextEncoder().encode(value).length <= 512, "Current password is too long."),

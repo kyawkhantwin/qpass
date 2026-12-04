@@ -4,10 +4,13 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./server/*": "./src/server/*.ts"
+    "./server/*": "./src/server/*.ts",
+    "./client/*": "./src/client/*.ts"
   },
   "dependencies": {
+    "@qms/api-client": "workspace:*",
     "@qms/contracts": "workspace:*",
+    "@tanstack/react-query": "^5.0.0",
     "jose": "^6.0.0",
     "server-only": "0.0.1",
     "zod": "4.6.7"

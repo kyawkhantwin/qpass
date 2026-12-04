@@ -43,14 +43,20 @@ type ServiceWaitingCount struct {
 	WaitingCount  int    `json:"waiting_count"`
 }
 
+type DisplayWaitingTicket struct {
+	Number  string `json:"ticket_number"`
+	Service string `json:"service_name"`
+}
+
 type DisplayState struct {
-	Branch        BranchInfo            `json:"branch"`
-	BusinessDate  string                `json:"business_date"`
-	ActiveCalls   []domain.Ticket       `json:"active_calls"`
-	RecentCalls   []domain.Ticket       `json:"recent_calls"`
-	WaitingCounts []ServiceWaitingCount `json:"waiting_counts"`
-	TotalWaiting  int                   `json:"total_waiting"`
-	GeneratedAt   time.Time             `json:"generated_at"`
+	WaitingTickets []DisplayWaitingTicket `json:"waiting_tickets"`
+	Branch         BranchInfo             `json:"branch"`
+	BusinessDate   string                 `json:"business_date"`
+	ActiveCalls    []domain.Ticket        `json:"active_calls"`
+	RecentCalls    []domain.Ticket        `json:"recent_calls"`
+	WaitingCounts  []ServiceWaitingCount  `json:"waiting_counts"`
+	TotalWaiting   int                    `json:"total_waiting"`
+	GeneratedAt    time.Time              `json:"generated_at"`
 }
 
 type ListFilter struct {

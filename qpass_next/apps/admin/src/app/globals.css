@@ -1,2 +1,22 @@
 @import "@qms/ui/globals.css";
 @source "..";
+
+main:has(> [data-admin-sidebar]) {
+  padding-top: 0;
+}
+
+main:has(> [data-admin-sidebar]) > h1 {
+  font-size: 1.625rem;
+  letter-spacing: -0.035em;
+}
+
+@media (min-width: 64rem) {
+  main:has(> [data-admin-sidebar]) {
+    max-width: none;
+    margin-left: 15rem;
+  }
+
+  main:has(> [data-admin-sidebar="collapsed"]) {
+    margin-left: 4rem;
+  }
+}

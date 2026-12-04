@@ -10,9 +10,6 @@ import { saveSession } from "./session"
 export async function activateDisplay(request: Request) {
   if (!trustedOrigin(request)) return failure(403, "ORIGIN_DENIED", "Request origin denied.")
   const expected = process.env.DISPLAY_SETUP_CODE ?? ""
-  if (expected.length < 24 || !process.env.DEVICE_CREDENTIALS_FILE) {
-    return failure(503, "DISPLAY_UNCONFIGURED", "This display deployment has no device configuration.")
-  }
   let input: unknown
   try {
     input = await readJson(request)
@@ -20,14 +17,19 @@ export async function activateDisplay(request: Request) {
     return failure(413, "BODY_TOO_LARGE", "Request body is too large.")
   }
   const activation = displaySetupSchema.safeParse(input)
-  const actual = Buffer.from(activation.success ? activation.data.code : "")
+  if (!activation.success) return failure(422, "INVALID_CODE", "Enter the full setup code.")
+  const actual = Buffer.from(activation.data.code)
   const expectedBytes = Buffer.from(expected)
-  if (actual.length !== expectedBytes.length || !timingSafeEqual(actual, expectedBytes)) {
-    return failure(403, "SETUP_DENIED", "Invalid setup code.")
-  }
   try {
-    const credentials = deviceLoginSchema.parse(JSON.parse(await readFile(process.env.DEVICE_CREDENTIALS_FILE, "utf8")))
-    const response = await upstream("/auth/device/login", { method: "POST", body: credentials, signal: request.signal })
+    const credentialsPath = process.env.DEVICE_CREDENTIALS_FILE
+    const legacy = credentialsPath && expected.length >= 24 && actual.length === expectedBytes.length && timingSafeEqual(actual, expectedBytes)
+    const response = legacy
+      ? await upstream("/auth/device/login", {
+          method: "POST",
+          body: deviceLoginSchema.parse(JSON.parse(await readFile(credentialsPath, "utf8"))),
+          signal: request.signal,
+        })
+      : await upstream("/auth/display/pair", { method: "POST", body: activation.data, signal: request.signal })
     if (!response.ok) return upstreamFailure(response)
     const payload = backendLoginResponseSchema.parse(await response.json())
     const { principal, access_token } = payload.data

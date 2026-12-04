@@ -179,11 +179,12 @@ func (r Repository) ListTicketEvents(ctx context.Context, branchID, ticketID str
 
 func (r Repository) DisplayState(ctx context.Context, branch application.BranchInfo, businessDate string) (application.DisplayState, error) {
 	state := application.DisplayState{
-		Branch:        branch,
-		BusinessDate:  businessDate,
-		ActiveCalls:   make([]domain.Ticket, 0),
-		RecentCalls:   make([]domain.Ticket, 0),
-		WaitingCounts: make([]application.ServiceWaitingCount, 0),
+		Branch:         branch,
+		BusinessDate:   businessDate,
+		ActiveCalls:    make([]domain.Ticket, 0),
+		RecentCalls:    make([]domain.Ticket, 0),
+		WaitingCounts:  make([]application.ServiceWaitingCount, 0),
+		WaitingTickets: make([]application.DisplayWaitingTicket, 0),
 	}
 	err := database.WithTransaction(ctx, r.DB, r.Logger, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		activeRows, err := tx.Query(ctx, `
@@ -209,6 +210,28 @@ func (r Repository) DisplayState(ctx context.Context, branch application.BranchI
 			return err
 		}
 		activeRows.Close()
+
+		waitingTickets, err := tx.Query(ctx, `
+			SELECT qt.ticket_number, s.name
+			FROM queue_tickets qt
+			JOIN services s ON s.branch_id = qt.branch_id AND s.id = qt.service_id AND s.is_active
+			WHERE qt.branch_id = $1 AND qt.business_date = $2::date AND qt.status = 'WAITING'
+			ORDER BY qt.priority DESC, qt.queued_at, qt.id LIMIT 200`, branch.ID, businessDate)
+		if err != nil {
+			return err
+		}
+		for waitingTickets.Next() {
+			var ticket application.DisplayWaitingTicket
+			if err := waitingTickets.Scan(&ticket.Number, &ticket.Service); err != nil {
+				waitingTickets.Close()
+				return err
+			}
+			state.WaitingTickets = append(state.WaitingTickets, ticket)
+		}
+		waitingTickets.Close()
+		if err := waitingTickets.Err(); err != nil {
+			return err
+		}
 
 		recentRows, err := tx.Query(ctx, `
 			SELECT `+ticketJoinedCols+`

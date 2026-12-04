@@ -1,5 +1,5 @@
-import { CredentialsForm } from "@qms/ui/components/credentials-form"
+import { CashierLoginForm } from "@/features/auth/login-form"
 
 export default function LoginPage() {
-  return <CredentialsForm title="Counter Portal" destination="/counter" />
+  return <CashierLoginForm />
 }

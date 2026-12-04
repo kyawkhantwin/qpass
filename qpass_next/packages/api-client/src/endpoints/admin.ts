@@ -8,6 +8,7 @@ import { dashboardSchema, summarySchema } from "@qms/contracts/report/report.sch
 import { ticketSchema } from "@qms/contracts/queue/ticket.schema"
 import { ticketEventSchema } from "@qms/contracts/queue/queue-event.schema"
 import { request } from "../browser"
+import { displayPairingSchema } from "@qms/contracts/auth/login.schema"
 
 function pathWithQuery(path: string, values: Record<string, string | number | undefined>) {
   const params = new URLSearchParams()
@@ -34,6 +35,11 @@ function resource<T extends z.ZodType>(name: Resource, schema: T) {
 }
 
 export const adminApi = {
+  pairDisplay(branchId: string, name: string, csrfToken: string) {
+    return request("/api/admin/displays/pairing", apiSuccessSchema(displayPairingSchema), {
+      method: "POST", json: { branch_id: branchId, name }, csrfToken,
+    })
+  },
   services: resource("services", serviceSchema),
   counters: resource("counters", counterSchema),
   users: resource("users", userSchema),

@@ -1,5 +1,5 @@
-import { CredentialsForm } from "@qms/ui/components/credentials-form"
+import { AdminLoginForm } from "@/features/auth/login-form"
 
 export default function LoginPage() {
-  return <CredentialsForm title="Admin Portal" destination="/overview" />
+  return <AdminLoginForm />
 }

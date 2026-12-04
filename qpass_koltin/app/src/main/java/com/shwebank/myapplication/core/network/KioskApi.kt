@@ -1,0 +1,121 @@
+package com.shwebank.myapplication.core.network
+
+import java.util.concurrent.TimeUnit
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import retrofit2.Response
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.Header
+import retrofit2.http.POST
+import retrofit2.http.Path
+import retrofit2.http.Query
+
+private val wireJson = Json { ignoreUnknownKeys = true }
+
+internal interface KioskApi {
+    @POST("api/v1/auth/device/login")
+    suspend fun login(@Body input: DeviceLogin): Response<Envelope<DeviceSession>>
+
+    @GET("api/v1/kiosk/services")
+    suspend fun services(
+        @Header("Authorization") authorization: String,
+        @Query("page") page: Int,
+        @Query("page_size") pageSize: Int = 100,
+    ): Response<Envelope<List<QueueService>>>
+
+    @POST("api/v1/kiosk/tickets")
+    suspend fun issue(@Header("Authorization") authorization: String, @Body input: TicketRequest): Response<Envelope<QueueTicket>>
+
+    @GET("api/v1/kiosk/tickets/{id}")
+    suspend fun ticket(@Header("Authorization") authorization: String, @Path("id") id: String): Response<Envelope<QueueTicket>>
+
+    companion object {
+        fun create(origin: String): KioskApi {
+            val url = origin.toHttpUrl()
+            require(url.isHttps && url.username.isEmpty() && url.password.isEmpty() &&
+                url.encodedPath == "/" && url.query == null && url.fragment == null) {
+                "Enter the HTTPS origin of the Go API."
+            }
+            val client = OkHttpClient.Builder()
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
+                .writeTimeout(10, TimeUnit.SECONDS)
+                .callTimeout(25, TimeUnit.SECONDS)
+                .followRedirects(false)
+                .retryOnConnectionFailure(false)
+                .build()
+            return Retrofit.Builder()
+                .baseUrl(url)
+                .client(client)
+                .addConverterFactory(wireJson.asConverterFactory("application/json".toMediaType()))
+                .build()
+                .create(KioskApi::class.java)
+        }
+    }
+}
+
+@Serializable
+internal data class Envelope<T>(
+    val success: Boolean,
+    val data: T? = null,
+    val pagination: Pagination? = null,
+    @SerialName("request_id") val requestId: String? = null,
+)
+
+@Serializable
+internal data class Pagination(@SerialName("total_pages") val totalPages: Int)
+
+@Serializable
+internal data class DeviceLogin(@SerialName("device_id") val id: String, val secret: String)
+
+@Serializable
+internal data class DeviceSession(
+    @SerialName("access_token") val token: String,
+    @SerialName("token_type") val tokenType: String,
+    val principal: DevicePrincipal,
+)
+
+@Serializable
+internal data class DevicePrincipal(
+    val id: String,
+    @SerialName("actor_type") val actorType: String,
+    @SerialName("device_type") val deviceType: String,
+    @SerialName("branch_id") val branchId: String,
+)
+
+@Serializable
+internal data class QueueService(
+    val id: String,
+    val name: String,
+    @SerialName("name_mm") val myanmarName: String? = null,
+    @SerialName("display_order") val displayOrder: Int,
+    @SerialName("is_active") val active: Boolean,
+)
+
+@Serializable
+internal data class TicketRequest(
+    @SerialName("service_id") val serviceId: String,
+    @SerialName("request_id") val requestId: String,
+)
+
+@Serializable
+internal data class QueueTicket(
+    val id: String,
+    @SerialName("branch_id") val branchId: String,
+    @SerialName("original_service_id") val originalServiceId: String,
+    @SerialName("request_id") val requestId: String,
+    @SerialName("creator_subject") val creatorId: String,
+    @SerialName("ticket_number") val number: String,
+    @SerialName("service_name") val serviceName: String? = null,
+    @SerialName("service_name_mm") val serviceNameMyanmar: String? = null,
+    @SerialName("business_date") val businessDate: String,
+    @SerialName("created_at") val createdAt: String,
+    val status: String,
+)

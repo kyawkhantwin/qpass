@@ -10,27 +10,29 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@qms/api-client": "workspace:*",
+    "@qms/auth": "workspace:*",
+    "@qms/contracts": "workspace:*",
+    "@qms/query": "workspace:*",
+    "@qms/realtime": "workspace:*",
+    "@qms/ui": "workspace:*",
+    "@qms/utils": "workspace:*",
+    "@hookform/resolvers": "^5.0.0",
+    "@tanstack/react-query": "^5.0.0",
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "@qms/ui": "workspace:*",
-    "@qms/auth": "workspace:*",
-    "@qms/query": "workspace:*",
-    "@qms/api-client": "workspace:*",
-    "@tanstack/react-query": "^5.0.0",
-    "@qms/realtime": "workspace:*",
-    "react-hook-form": "^7.0.0",
-    "@qms/utils": "workspace:*"
+    "react-hook-form": "^7.0.0"
   },
   "devDependencies": {
     "@qms/eslint-config": "workspace:*",
     "@qms/typescript-config": "workspace:*",
     "@tailwindcss/postcss": "4.3.3",
-    "tailwindcss": "4.3.3",
-    "typescript": "5.9.3",
-    "eslint": "10.16.0",
     "@types/node": "20.19.43",
     "@types/react": "19.3.3",
-    "@types/react-dom": "19.3.0"
+    "@types/react-dom": "19.3.0",
+    "eslint": "9.39.2",
+    "tailwindcss": "4.3.3",
+    "typescript": "5.9.3"
   }
 }

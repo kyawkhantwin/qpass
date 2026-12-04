@@ -1,7 +1,22 @@
 const MAX_PENDING = 16
 const MAX_SPEECH_MS = 12_000
+const femaleEnglishVoice =
+  /\b(samantha|aria|jenny|zira|sonia|libby|hazel|susan|karen|moira|tessa|veena|serena|salli|joanna|amy|emma|female)\b/i
 
-export function createAnnouncementQueue(options: { isMuted: () => boolean; chime: () => void }) {
+export function ticketAnnouncement(number: string, counter: string) {
+  const digits = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+  const spoken = [...number.toUpperCase()]
+    .map((character) => (/^[0-9]$/.test(character) ? digits[Number(character)] : character))
+    .join(" ")
+  const destination = /^counter\b/i.test(counter) ? counter : `counter ${counter}`
+  return `Ticket ${spoken}, please come to ${destination}. Thank you.`
+}
+
+export function createAnnouncementQueue(options: {
+  isMuted: () => boolean
+  chime: () => void
+  onSpeechError?: () => void
+}) {
   const pending: string[] = []
   let running = false
   let generation = 0
@@ -12,7 +27,8 @@ export function createAnnouncementQueue(options: { isMuted: () => boolean; chime
     const message = pending.shift()
     if (!message) return
     options.chime()
-    if (!("speechSynthesis" in window)) {
+    if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+      options.onSpeechError?.()
       next()
       return
     }
@@ -21,6 +37,21 @@ export function createAnnouncementQueue(options: { isMuted: () => boolean; chime
     const current = generation
     const utterance = new SpeechSynthesisUtterance(message)
     utterance.lang = "en"
+    const voice = window.speechSynthesis
+      .getVoices()
+      .find(
+        (candidate) =>
+          /^en(?:[-_]|$)/i.test(candidate.lang) &&
+          !/\b(?:male|non-female)\b/i.test(candidate.name) &&
+          femaleEnglishVoice.test(candidate.name),
+      )
+    if (voice) {
+      utterance.voice = voice
+      utterance.lang = voice.lang
+    }
+    utterance.rate = 0.85
+    utterance.pitch = 1.05
+    let retriedWithDefault = false
     function complete() {
       if (current !== generation || !running) return
       generation += 1
@@ -29,7 +60,22 @@ export function createAnnouncementQueue(options: { isMuted: () => boolean; chime
       next()
     }
     utterance.onend = complete
-    utterance.onerror = complete
+    utterance.onerror = () => {
+      if (current !== generation) return
+      if (voice && !retriedWithDefault) {
+        retriedWithDefault = true
+        utterance.voice = null
+        utterance.lang = "en"
+        try {
+          window.speechSynthesis.speak(utterance)
+          return
+        } catch {
+          // Let the operator know that both voice choices failed.
+        }
+      }
+      options.onSpeechError?.()
+      complete()
+    }
     timer = setTimeout(() => {
       if (current !== generation) return
       utterance.onend = null
@@ -37,7 +83,12 @@ export function createAnnouncementQueue(options: { isMuted: () => boolean; chime
       window.speechSynthesis.cancel()
       complete()
     }, MAX_SPEECH_MS)
-    window.speechSynthesis.speak(utterance)
+    try {
+      window.speechSynthesis.speak(utterance)
+    } catch {
+      options.onSpeechError?.()
+      complete()
+    }
   }
 
   return {
@@ -66,7 +117,7 @@ export function createChime() {
       await context.resume()
     },
     play() {
-      if (!context || context.state !== "running") return
+      if (!context || context.state === "closed") return
       const tone = context.createOscillator()
       const volume = context.createGain()
       const start = context.currentTime
@@ -78,7 +129,10 @@ export function createChime() {
       volume.connect(context.destination)
       tone.start(start)
       tone.stop(start + 0.3)
-      tone.onended = () => { tone.disconnect(); volume.disconnect() }
+      tone.onended = () => {
+        tone.disconnect()
+        volume.disconnect()
+      }
     },
     close() {
       if (context && context.state !== "closed") void context.close().catch(() => undefined)

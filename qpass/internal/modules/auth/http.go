@@ -28,6 +28,8 @@ func Register(mux *http.ServeMux, service *Service, logger *slog.Logger, timeout
 	h := HTTP{service, logger, timeout, maxBody, &limiter{entries: make(map[string]limitEntry)}}
 	mux.HandleFunc("POST /api/v1/auth/login", h.login(false))
 	mux.HandleFunc("POST /api/v1/auth/device/login", h.login(true))
+	mux.HandleFunc("POST /api/v1/auth/display/pair", h.redeemDisplayCode)
+	mux.Handle("POST /api/v1/admin/displays/pairing", h.protect(true, h.createDisplayCode))
 	mux.Handle("GET /api/v1/auth/me", h.protect(false, func(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 		httpapi.Success(w, r, 200, p)
 	}))

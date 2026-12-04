@@ -18,6 +18,7 @@ export const displayStateSchema = z.object({
   recent_calls: z.array(ticketSchema),
   waiting_counts: z.array(serviceWaitingCountSchema).nullable().transform((items) => items ?? []),
   total_waiting: countSchema,
+  waiting_tickets: z.array(z.object({ ticket_number: z.string(), service_name: z.string() })).nullish().transform((rows) => rows ?? []),
   generated_at: timestampSchema,
 })
 export type DisplayState = z.infer<typeof displayStateSchema>

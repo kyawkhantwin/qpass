@@ -1,6 +1,7 @@
 {
   "name": "qms-web",
   "private": true,
+  "type": "module",
   "packageManager": "pnpm@10.15.0",
   "engines": {
     "node": "^22.0.0 || ^24.0.0"
@@ -10,7 +11,8 @@
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
-    "test": "turbo run test",
+    "test": "vitest run --config vitest.config.ts && turbo run test --filter=@qms/*",
+    "test:unit": "vitest run --config vitest.config.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "dev:admin": "turbo run dev --filter=@qms/admin",
@@ -22,8 +24,14 @@
     "test:e2e": "playwright test --config tests/e2e/playwright.config.ts"
   },
   "devDependencies": {
-    "turbo": "^2.0.0",
+    "@playwright/test": "^1.0.0",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "jsdom": "31.0.1",
+    "msw": "3.0.8",
     "prettier": "^3.0.0",
-    "@playwright/test": "^1.0.0"
+    "turbo": "^2.0.0",
+    "vitest": "5.1.2"
   }
 }

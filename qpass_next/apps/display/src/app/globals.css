@@ -1,2 +1,17 @@
 @import "@qms/ui/globals.css";
 @source "..";
+
+@media (prefers-reduced-motion: no-preference) {
+  .qpass-page {
+    animation: qpass-page-in 180ms ease-out;
+  }
+}
+
+@keyframes qpass-page-in {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 1;
+  }
+}

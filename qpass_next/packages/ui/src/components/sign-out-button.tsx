@@ -1,18 +1,26 @@
 "use client"
 
-import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { signOut } from "@qms/api-client/endpoints/auth"
 import { Button } from "./button"
 
-export function SignOutButton({ csrf }: { csrf: string }) {
-  const client = useQueryClient()
-  const mutation = useMutation({
-    mutationFn: () => signOut(csrf),
-    onSuccess: async () => {
-      await client.cancelQueries()
-      client.clear()
-      window.location.replace("/login")
-    },
-  })
-  return <div><Button variant="outline" onClick={() => mutation.mutate()} disabled={mutation.isPending}>Sign out</Button>{mutation.isError && <p role="alert">Sign-out failed. Try again.</p>}</div>
+export function SignOutButton({
+  onSignOut,
+  pending = false,
+  error,
+}: {
+  onSignOut: () => void
+  pending?: boolean
+  error?: string
+}) {
+  return (
+    <div className="grid justify-items-end gap-1">
+      <Button variant="outline" onClick={onSignOut} loading={pending}>
+        {pending ? "Signing out…" : "Sign out"}
+      </Button>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  )
 }

@@ -3,9 +3,13 @@ package com.shwebank.myapplication
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
@@ -109,7 +113,7 @@ internal class SunmiK2PrinterAdapter(private val context: Context) {
             printContext.getString(R.string.slip_title) to 20f,
         )
         if (isReprint) sections += printContext.getString(R.string.slip_reprint) to 18f
-        sections += number to 72f
+        sections += number to (width * 0.26f).coerceAtMost(124f)
         sections += serviceName to 28f
         if (issuedAt.isNotBlank()) {
             sections += printContext.getString(R.string.slip_issued, formatIssuedAt(issuedAt, branchTimezone, locale)) to 18f
@@ -118,19 +122,58 @@ internal class SunmiK2PrinterAdapter(private val context: Context) {
             sections += printContext.getString(R.string.slip_waiting_ahead, it) to 18f
         }
         sections += printContext.getString(R.string.slip_instructions) to 20f
+        val websiteQr = if (issuedAt.isNotBlank()) {
+            context.assets.open("shwe_website_qr.png").use { BitmapFactory.decodeStream(it) }
+        } else null
+        if (websiteQr != null) sections += printContext.getString(R.string.slip_powered_by) to 16f
         val layouts = sections.map { (text, size) ->
             val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.BLACK
                 textSize = size
                 typeface = Typeface.create(myanmarFont ?: Typeface.DEFAULT, if (text == number) Typeface.BOLD else Typeface.NORMAL)
+                if (text == number) {
+                    val measuredWidth = measureText(text)
+                    if (measuredWidth > textWidth) textSize *= textWidth / measuredWidth
+                }
             }
             StaticLayout.Builder.obtain(text, 0, text.length, paint, textWidth)
                 .setAlignment(Layout.Alignment.ALIGN_CENTER)
                 .build()
         }
-        val bitmap = Bitmap.createBitmap(width, 40 + layouts.sumOf { it.height + 14 }, Bitmap.Config.ARGB_8888)
+        val logo = runCatching {
+            context.assets.open("shwe_logo.png").use { BitmapFactory.decodeStream(it) }
+        }.getOrNull()
+        val logoWidth = width * 0.36f
+        val logoHeight = logo?.let {
+            (logoWidth * it.height / it.width).coerceAtMost(58f)
+        } ?: 0f
+        val logoSpace = if (logo != null) logoHeight.toInt() + 16 else 0
+        val qrSpace = websiteQr?.let { it.height + 8 } ?: 0
+        val bitmap = Bitmap.createBitmap(width, 40 + logoSpace + qrSpace + layouts.sumOf { it.height + 14 }, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap).apply { drawColor(Color.WHITE); translate(16f, 20f) }
-        layouts.forEach { layout ->
+        if (logo != null) {
+            val scaledWidth = logoHeight * logo.width / logo.height
+            val left = (textWidth - scaledWidth) / 2f
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+            }
+            try {
+                canvas.drawBitmap(logo, null, RectF(left, 0f, left + scaledWidth, logoHeight), paint)
+            } finally {
+                logo.recycle()
+            }
+            canvas.translate(0f, logoSpace.toFloat())
+        }
+        layouts.forEachIndexed { index, layout ->
+            if (websiteQr != null && index == layouts.lastIndex) {
+                val left = (textWidth - websiteQr.width) / 2
+                try {
+                    canvas.drawBitmap(websiteQr, left.toFloat(), 0f, null)
+                } finally {
+                    websiteQr.recycle()
+                }
+                canvas.translate(0f, qrSpace.toFloat())
+            }
             layout.draw(canvas)
             canvas.translate(0f, (layout.height + 14).toFloat())
         }

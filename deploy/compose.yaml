@@ -1,0 +1,99 @@
+name: qpass
+
+x-api-image: &api-image
+  image: ${QPASS_BACKEND_IMAGE:?Set QPASS_BACKEND_IMAGE}
+
+x-web: &web
+  restart: unless-stopped
+  depends_on:
+    backend:
+      condition: service_healthy
+
+x-web-env: &web-env
+  INTERNAL_API_URL: http://backend:8080
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: qpass
+      POSTGRES_USER: qpass
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "qpass", "-d", "qpass"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *api-image
+    entrypoint: ["/app/qms-migrate"]
+    command: ["up"]
+    environment:
+      APP_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    <<: *api-image
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      HTTP_HOST: 0.0.0.0
+      HTTP_PORT: "8080"
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      DEFAULT_TIMEZONE: ${DEFAULT_TIMEZONE:-Asia/Yangon}
+      WS_ALLOWED_ORIGINS: "${ADMIN_ORIGIN:?Set ADMIN_ORIGIN},${CASHIER_ORIGIN:?Set CASHIER_ORIGIN},${DISPLAY_ORIGIN:?Set DISPLAY_ORIGIN}"
+      DEVICE_CREDENTIALS_FILE: /run/config/devices.json
+    volumes:
+      - type: bind
+        source: ${DEVICE_CREDENTIALS_PATH:-./devices.json}
+        target: /run/config/devices.json
+        read_only: true
+        bind:
+          create_host_path: false
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  admin:
+    <<: *web
+    image: ${QPASS_ADMIN_IMAGE:?Set QPASS_ADMIN_IMAGE}
+    environment:
+      <<: *web-env
+      APP_ORIGIN: ${ADMIN_ORIGIN:?Set ADMIN_ORIGIN}
+      SESSION_ENCRYPTION_KEY: ${ADMIN_SESSION_KEY:?Set ADMIN_SESSION_KEY}
+    ports: ["127.0.0.1:3000:3000"]
+
+  cashier:
+    <<: *web
+    image: ${QPASS_CASHIER_IMAGE:?Set QPASS_CASHIER_IMAGE}
+    environment:
+      <<: *web-env
+      APP_ORIGIN: ${CASHIER_ORIGIN:?Set CASHIER_ORIGIN}
+      SESSION_ENCRYPTION_KEY: ${CASHIER_SESSION_KEY:?Set CASHIER_SESSION_KEY}
+    ports: ["127.0.0.1:3001:3000"]
+
+  display:
+    <<: *web
+    image: ${QPASS_DISPLAY_IMAGE:?Set QPASS_DISPLAY_IMAGE}
+    environment:
+      <<: *web-env
+      APP_ORIGIN: ${DISPLAY_ORIGIN:?Set DISPLAY_ORIGIN}
+      SESSION_ENCRYPTION_KEY: ${DISPLAY_SESSION_KEY:?Set DISPLAY_SESSION_KEY}
+    ports: ["127.0.0.1:3002:3000"]
+
+volumes:
+  postgres-data:

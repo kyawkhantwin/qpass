@@ -1,14 +1,11 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs"
 import { useForm } from "react-hook-form"
 import type { ColumnDef } from "@tanstack/react-table"
 import { adminApi } from "@qms/api-client/endpoints/admin"
-import { issueRealtimeTicket } from "@qms/api-client/endpoints/display"
-import { createRealtimeConnection } from "@qms/realtime/client"
-import { setRealtimeStatus, useRealtimeStatus } from "@qms/realtime/status"
 import { ticketStatusSchema, type Ticket } from "@qms/contracts/queue/ticket.schema"
 import { cancelTicketSchema } from "@qms/contracts/queue/queue-event.schema"
 import { reportRangeSchema } from "@qms/contracts/report/report.schema"
@@ -18,7 +15,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@qms/ui/components/car
 import { Input } from "@qms/ui/components/input"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@qms/ui/components/sheet"
 import { DataTable } from "@qms/ui/data-table/data-table"
-import { ConnectionIndicator } from "@qms/ui/patterns/connection-indicator"
 import { ConfirmDialog } from "@qms/ui/patterns/confirm-dialog"
 import { toast } from "@qms/ui/components/sonner"
 import {
@@ -50,58 +46,8 @@ export function OperationsView({ mode, scope }: { mode: Mode; scope: BranchScope
 
 function Operations({ mode, scope, branchId }: { mode: Mode; scope: BranchScope; branchId: string }) {
   const client = useQueryClient()
-  const realtimeStatus = useRealtimeStatus((state) => state.status)
-  const endpoint = process.env.NEXT_PUBLIC_WS_URL
-  const { actor, csrf } = scope
-  useEffect(() => {
-    if (!endpoint || mode === "reports") return
-    let timer: ReturnType<typeof setTimeout> | undefined
-    function reconcile() {
-      if (timer) return
-      timer = setTimeout(() => {
-        timer = undefined
-        void client.invalidateQueries({ queryKey: ["operations", actor, branchId, mode] })
-      }, 200)
-    }
-    const connection = createRealtimeConnection({
-      branchId,
-      websocketUrl: endpoint,
-      issueTicket: (signal) => issueRealtimeTicket(csrf, signal, branchId),
-      onStatus: (status) => {
-        setRealtimeStatus(status)
-        if (status === "CONNECTED") reconcile()
-      },
-      onEvent: reconcile,
-    })
-    connection.start()
-    return () => {
-      clearTimeout(timer)
-      connection.stop()
-    }
-  }, [actor, branchId, client, csrf, endpoint, mode])
-
   return (
     <>
-      {mode !== "reports" && (
-        <ConnectionIndicator
-          label={
-            realtimeStatus === "CONNECTED"
-              ? "Live updates connected"
-              : realtimeStatus === "AUTH_REQUIRED"
-                ? "Sign in required"
-                : realtimeStatus === "IDLE"
-                  ? "Live updates unavailable"
-                  : "Reconnecting to live updates"
-          }
-          tone={
-            realtimeStatus === "CONNECTED"
-              ? "positive"
-              : realtimeStatus === "AUTH_REQUIRED"
-                ? "negative"
-                : "warning"
-          }
-        />
-      )}
       {mode === "overview" ? (
         <Dashboard scope={scope} branchId={branchId} />
       ) : mode === "reports" ? (

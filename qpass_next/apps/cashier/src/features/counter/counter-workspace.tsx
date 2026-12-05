@@ -16,7 +16,6 @@ import { Badge } from "@qms/ui/components/badge"
 import { ThemeToggle } from "@qms/ui/components/theme-toggle"
 import { SignOutButton } from "@qms/ui/components/sign-out-button"
 import { useSignOut } from "@qms/auth/client/use-sign-out"
-import { ConnectionIndicator } from "@qms/ui/patterns/connection-indicator"
 import { toast } from "@qms/ui/components/sonner"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@qms/ui/components/select"
 
@@ -59,9 +58,16 @@ export function CounterWorkspace({ scope, csrf }: { scope: string; csrf: string 
     enabled: counter.isSuccess,
     refetchInterval: 10_000,
   })
+  const services = useQuery({
+    queryKey: [...key, "services"],
+    queryFn: ({ signal }) => counterApi.services(signal),
+    enabled: counter.isSuccess,
+    staleTime: 30_000,
+    refetchInterval: 30_000,
+  })
   const current = ticket.data?.data.ticket
   const assignment = counter.data?.data
-  const destinationServices = (assignment?.services ?? []).filter(
+  const destinationServices = (services.data?.data ?? []).filter(
     (service) => service.is_active && service.id !== current?.service_id,
   )
   const error = counter.error ?? ticket.error ?? queue.error
@@ -176,8 +182,8 @@ export function CounterWorkspace({ scope, csrf }: { scope: string; csrf: string 
   })
 
   return (
-    <main className="mx-auto max-w-screen-2xl space-y-5 px-4 py-5 sm:px-8">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+    <main className="mx-auto flex min-h-svh max-w-screen-2xl flex-col gap-4 px-4 py-3 sm:px-6 md:h-svh md:min-h-0 md:overflow-hidden">
+      <header className="flex min-h-12 flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <div>
           <h1 className="text-3xl font-semibold">{assignment?.name ?? "Counter workspace"}</h1>
           {assignment && (
@@ -190,6 +196,12 @@ export function CounterWorkspace({ scope, csrf }: { scope: string; csrf: string 
           )}
         </div>
         <div className="flex items-center gap-2">
+          <span
+            role="status"
+            aria-label={online && realtimeStatus === "CONNECTED" ? "Live updates connected" : online ? "Live updates reconnecting" : "Network offline"}
+            title={online && realtimeStatus === "CONNECTED" ? "Live updates connected" : online ? "Live updates reconnecting" : "Network offline"}
+            className={`size-2.5 rounded-full ${online && realtimeStatus === "CONNECTED" ? "bg-success" : "bg-destructive"}`}
+          />
           <ThemeToggle />
           <SignOutButton onSignOut={signOut.signOut} pending={signOut.pending} error={signOut.error} />
         </div>
@@ -207,24 +219,6 @@ export function CounterWorkspace({ scope, csrf }: { scope: string; csrf: string 
         </section>
       ) : (
         <>
-          <ConnectionIndicator
-            label={
-              realtimeStatus === "CONNECTED"
-                ? "Live updates connected"
-                : realtimeStatus === "AUTH_REQUIRED"
-                  ? "Sign in required"
-                  : online
-                    ? "Syncing queue updates"
-                    : "Offline · reconnecting"
-            }
-            tone={
-              realtimeStatus === "CONNECTED"
-                ? "positive"
-                : !online || realtimeStatus === "AUTH_REQUIRED"
-                  ? "negative"
-                  : "warning"
-            }
-          />
           {!online && <p role="alert">Connection lost. Queue actions will resume after synchronization.</p>}
           {error && (
             <p role="alert">
@@ -236,9 +230,9 @@ export function CounterWorkspace({ scope, csrf }: { scope: string; csrf: string 
             </p>
           )}
           {counter.isPending && <p role="status">Loading counter assignment…</p>}
-          <div className="grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div className="grid min-h-0 flex-1 items-stretch gap-4 md:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)]">
             <section
-              className="space-y-5 rounded-xl border border-border bg-card p-5 text-card-foreground sm:p-6 md:sticky md:top-4"
+              className="flex min-h-0 flex-col gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5 md:sticky md:top-3 md:max-h-[calc(100svh-5rem)] md:self-start md:overflow-y-auto"
               aria-label="Current ticket"
             >
               {assignment?.status === "CLOSED" && !current ? (
@@ -255,7 +249,7 @@ export function CounterWorkspace({ scope, csrf }: { scope: string; csrf: string 
               ) : (
                 <>
                   <h2 className="text-lg font-medium">Current ticket</h2>
-                  <p className="text-[clamp(4rem,8vw,6rem)] leading-none font-bold tracking-tight text-primary tabular-nums">
+                  <p className="text-[clamp(4rem,8vw,6rem)] leading-none font-bold tracking-tight text-foreground tabular-nums">
                     {current?.ticket_number ?? "—"}
                   </p>
                   <p>
@@ -294,25 +288,37 @@ export function CounterWorkspace({ scope, csrf }: { scope: string; csrf: string 
                 ))}
               </div>
               {current && (current.status === "CALLED" || current.status === "SERVING") && (
-                <Button
-                  variant="outline"
-                  disabled={!canExecute || mutation.isPending || transfer.isPending}
-                  onClick={() => {
-                    transferForm.setValue("service", destinationServices[0]?.id ?? "", {
-                      shouldValidate: true,
-                    })
-                    setTransferOpen(true)
-                  }}
-                >
-                  Transfer ticket
-                </Button>
+                <div className="grid gap-2">
+                  <Button
+                    variant="outline"
+                    disabled={!canExecute || mutation.isPending || transfer.isPending || services.isLoading || !destinationServices.length}
+                    onClick={() => {
+                      transferForm.setValue("service", destinationServices[0]?.id ?? "", {
+                        shouldValidate: true,
+                      })
+                      setTransferOpen(true)
+                    }}
+                  >
+                    Transfer ticket
+                  </Button>
+                  {!services.isLoading && !services.isError && !destinationServices.length && (
+                    <p className="text-sm text-muted-foreground">
+                      Transfer is unavailable because there is no other active service at this branch.
+                    </p>
+                  )}
+                  {services.isError && (
+                    <p role="alert" className="text-sm text-destructive">
+                      Could not load destination services. Refresh the workspace and try again.
+                    </p>
+                  )}
+                </div>
               )}
               {transfer.isSuccess && <p role="status">Transfer confirmed.</p>}
               {mutation.isPending && <p role="status">Confirming with the queue service…</p>}
               {mutation.isError && <p role="alert">{mutation.error.message}</p>}
               {mutation.isSuccess && <p role="status">{mutation.data}</p>}
             </section>
-            <section className="space-y-4 rounded-xl border border-border bg-card p-5 text-card-foreground sm:p-6">
+            <section className="flex min-h-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
               <h2
                 id="waiting-queue-heading"
                 className="flex items-center justify-between gap-3 text-lg font-medium"
@@ -327,23 +333,25 @@ export function CounterWorkspace({ scope, csrf }: { scope: string; csrf: string 
               {queue.isLoading ? (
                 <p role="status">Loading queue…</p>
               ) : (
-                <ul
-                  aria-labelledby="waiting-queue-heading"
-                  tabIndex={queue.data?.data.length ? 0 : undefined}
-                  className="max-h-[min(45dvh,22rem)] divide-y divide-border overflow-y-auto overscroll-contain rounded-sm pr-2 focus-visible:outline-2 focus-visible:outline-ring"
-                >
-                  {queue.data?.data.map((item) => (
-                    <li key={item.id} className="flex justify-between gap-2 py-2">
-                      <strong>{item.ticket_number}</strong>
-                      <span>{item.service_name}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {queue.data && queue.data.data.length < queue.data.pagination.total && (
-                <p className="text-sm text-muted-foreground">
-                  Showing {queue.data.data.length} of {queue.data.pagination.total} waiting tickets.
-                </p>
+                <>
+                  {queue.data && (
+                    <p className="text-sm text-muted-foreground">
+                      Showing {queue.data.data.length} of {queue.data.pagination.total} waiting tickets.
+                    </p>
+                  )}
+                  <ul
+                    aria-labelledby="waiting-queue-heading"
+                    tabIndex={queue.data?.data.length ? 0 : undefined}
+                    className="max-h-[min(38dvh,20rem)] min-h-0 divide-y divide-border overflow-y-auto overscroll-contain rounded-sm pr-2 focus-visible:outline-2 focus-visible:outline-ring md:max-h-none md:flex-1"
+                  >
+                    {queue.data?.data.slice(0, 20).map((item) => (
+                      <li key={item.id} className="flex justify-between gap-2 py-2">
+                        <strong>{item.ticket_number}</strong>
+                        <span>{item.service_name}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
               )}
               {queue.isSuccess && !queue.data.data.length && <p>No customers are waiting.</p>}
             </section>
@@ -361,12 +369,6 @@ export function CounterWorkspace({ scope, csrf }: { scope: string; csrf: string 
               <DialogDescription className="mb-5 text-sm text-muted-foreground">
                 Send the active ticket to an authorized service at this branch.
               </DialogDescription>
-              {!destinationServices.length && (
-                <p className="mb-4 rounded-md border border-border bg-muted p-3 text-sm text-muted-foreground">
-                  No other active services are assigned to this counter. Ask an administrator to update this
-                  counter’s service assignments.
-                </p>
-              )}
               <form
                 className="grid gap-4"
                 onSubmit={transferForm.handleSubmit(async ({ service, reason }) => {

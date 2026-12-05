@@ -6,6 +6,7 @@ const config: NextConfig = {
   outputFileTracingRoot: resolve(process.cwd(), "../.."),
   transpilePackages: ["@qms/ui", "@qms/auth", "@qms/contracts", "@qms/query", "@qms/api-client", "@qms/realtime", "@qms/utils"],
   poweredByHeader: false,
+  devIndicators: false,
   async headers() {
     return [{
       source: "/:path*",

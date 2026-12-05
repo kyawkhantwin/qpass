@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">QPass တန်းစီစနစ်</string>
+    <string name="activate_title">QPass စက်ကို စတင်အသုံးပြုရန်</string>
+    <string name="activate_description">ဤစက်ကို သက်ဆိုင်ရာဘဏ်ခွဲသို့ ဆာဗာက သတ်မှတ်ပေးမည်။</string>
+    <string name="api_origin">Go API HTTPS လိပ်စာ</string>
+    <string name="device_id">စက် ID</string>
+    <string name="device_credential">စက်အထောက်အထား</string>
+    <string name="maintenance_pin_set">ဝန်ထမ်း PIN သတ်မှတ်ရန် (ဂဏန်း ၆ လုံးနှင့်အထက်)</string>
+    <string name="maintenance_pin_confirm">ဝန်ထမ်း PIN ကို အတည်ပြုပါ</string>
+    <string name="activate_device">စက်ကို အသက်သွင်းပါ</string>
+    <string name="language_myanmar">မြန်မာ</string>
+    <string name="language_english">English</string>
+    <string name="service_heading">ဝန်ဆောင်မှုတစ်ခု ရွေးချယ်ပါ</string>
+    <string name="service_subheading">တန်းစီလက်မှတ်ရယူရန် ဝန်ဆောင်မှုကိုနှိပ်ပါ။</string>
+    <string name="printer_checking">ပရင်တာကို စစ်ဆေးနေပါသည်…</string>
+    <string name="status_ready">အသင့်ဖြစ်ပါပြီ · လက်မှတ်ကို ယူပါ</string>
+    <string name="network_unavailable">ကွန်ရက်မရရှိပါ · ဝန်ထမ်းထံ အကူအညီတောင်းပါ</string>
+    <string name="service_unavailable">ဝန်ဆောင်မှုကို ယခုမရနိုင်ပါ · ဝန်ထမ်းထံ အကူအညီတောင်းပါ</string>
+    <string name="printer_staff_help">ဝန်ထမ်းတစ်ဦးထံ အကူအညီတောင်းပါ</string>
+    <string name="try_again">ထပ်မံကြိုးစားပါ</string>
+    <string name="staff_recovery">ဝန်ထမ်းမှ လက်မှတ်ပြန်လည်ရယူရန်</string>
+    <string name="ticket_success_heading">တန်းစီစာရင်းထဲသို့ ထည့်ပြီးပါပြီ</string>
+    <string name="ticket_saved_heading">သင့်နံပါတ်ကို သိမ်းဆည်းပြီးပါပြီ</string>
+    <string name="queue_number_label">သင့်တန်းစီနံပါတ်</string>
+    <string name="ticket_print_submitted">ပရင်တာသို့ လက်မှတ်ပို့ပြီးပါပြီ။ ထွက်လာသောလက်မှတ်ကို ယူပါ။ မထွက်လာပါက ဝန်ထမ်းထံ အကူအညီတောင်းပါ။</string>
+    <string name="ticket_print_unknown">ပုံနှိပ်ပြီးကြောင်း အတည်မပြုနိုင်ပါ။ ဤနံပါတ်ကို ပြသထားပြီး ဝန်ထမ်းထံ အကူအညီတောင်းပါ။</string>
+    <string name="staff_assistance">ဝန်ထမ်းအကူအညီ</string>
+    <string name="finish">လက်မှတ် ယူပြီးပါပြီ</string>
+    <string name="slip_title">တန်းစီလက်မှတ်</string>
+    <string name="slip_reprint">ပြန်လည်ပုံနှိပ်ထားသော လက်မှတ်</string>
+    <string name="slip_issued">ထုတ်ပေးချိန်: %1$s</string>
+    <string name="slip_waiting_ahead">သင့်ရှေ့တွင် စောင့်ဆိုင်းသူ: %1$d</string>
+    <string name="slip_instructions">မိမိနံပါတ်ခေါ်သည်အထိ စောင့်ဆိုင်းပေးပါ။</string>
+    <string name="kiosk_activation_required">HTTPS ဆာဗာလိပ်စာ၊ စက် ID နှင့် စက်အထောက်အထားကို ထည့်ပါ။</string>
+    <string name="kiosk_pin_invalid">အနည်းဆုံး ဂဏန်းခြောက်လုံးပါသော PIN ကို သတ်မှတ်ပြီး ထပ်မံအတည်ပြုပါ။</string>
+    <string name="kiosk_activating">စက်ကို အသုံးပြုနိုင်ရန် ပြင်ဆင်နေပါသည်…</string>
+    <string name="kiosk_activation_failed">စက်ကို အသုံးပြုနိုင်ရန် မပြင်ဆင်နိုင်ပါ။ ချိတ်ဆက်မှုနှင့် စက်အထောက်အထားကို စစ်ဆေးပါ။</string>
+    <string name="kiosk_connecting">QPass သို့ ချိတ်ဆက်နေပါသည်…</string>
+    <string name="kiosk_recovery_required">နောက်ထပ် လက်မှတ်မထုတ်မီ ယခင်တောင်းဆိုမှုအတွက် ဝန်ထမ်းထံ အကူအညီတောင်းပါ။</string>
+    <string name="kiosk_no_services">ဝန်ဆောင်မှု မရရှိနိုင်ပါ။ ဝန်ထမ်းထံ အကူအညီတောင်းပါ။</string>
+    <string name="kiosk_request_failed">တောင်းဆိုမှု မပြီးမြောက်ပါ။ ဝန်ထမ်းထံ အကူအညီတောင်းပါ။</string>
+</resources>

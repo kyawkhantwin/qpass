@@ -3,6 +3,7 @@ import { AppThemeProvider } from "@qms/ui/components/app-theme-provider"
 import { Geist, Noto_Sans_Myanmar } from "next/font/google"
 import type { Metadata } from "next"
 import type { ReactNode } from "react"
+import { NuqsAdapter } from "nuqs/adapters/next/app"
 import "./globals.css"
 
 export const metadata: Metadata = { title: "Admin Portal | QMS" }
@@ -13,9 +14,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${geist.variable} ${myanmar.variable}`}>
-        <QueryProvider>
-          <AppThemeProvider>{children}</AppThemeProvider>
-        </QueryProvider>
+        <NuqsAdapter>
+          <QueryProvider>
+            <AppThemeProvider>{children}</AppThemeProvider>
+          </QueryProvider>
+        </NuqsAdapter>
       </body>
     </html>
   )

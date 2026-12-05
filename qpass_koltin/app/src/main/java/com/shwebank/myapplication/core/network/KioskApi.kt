@@ -26,6 +26,7 @@ internal interface KioskApi {
     @GET("api/v1/kiosk/services")
     suspend fun services(
         @Header("Authorization") authorization: String,
+        @Query("branch_id") branchId: String,
         @Query("page") page: Int,
         @Query("page_size") pageSize: Int = 100,
     ): Response<Envelope<List<QueueService>>>
@@ -88,6 +89,7 @@ internal data class DevicePrincipal(
     @SerialName("actor_type") val actorType: String,
     @SerialName("device_type") val deviceType: String,
     @SerialName("branch_id") val branchId: String,
+    @SerialName("branch_name") val branchName: String? = null,
 )
 
 @Serializable
@@ -113,9 +115,12 @@ internal data class QueueTicket(
     @SerialName("request_id") val requestId: String,
     @SerialName("creator_subject") val creatorId: String,
     @SerialName("ticket_number") val number: String,
+    @SerialName("branch_name") val branchName: String? = null,
     @SerialName("service_name") val serviceName: String? = null,
     @SerialName("service_name_mm") val serviceNameMyanmar: String? = null,
     @SerialName("business_date") val businessDate: String,
+    @SerialName("branch_timezone") val branchTimezone: String? = null,
     @SerialName("created_at") val createdAt: String,
+    @SerialName("waiting_ahead") val waitingAhead: Int? = null,
     val status: String,
 )

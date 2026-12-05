@@ -14,7 +14,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" className="dark" suppressHydrationWarning>
       <body className={`${geist.variable} ${myanmar.variable}`}>
         <QueryProvider sessionPage="/setup">
-          <AppThemeProvider forcedTheme="dark">{children}</AppThemeProvider>
+          <AppThemeProvider defaultTheme="dark">{children}</AppThemeProvider>
         </QueryProvider>
       </body>
     </html>

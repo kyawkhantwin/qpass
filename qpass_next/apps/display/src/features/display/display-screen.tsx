@@ -10,6 +10,7 @@ import { ApiError } from "@qms/api-client/core/error"
 import { createRealtimeConnection } from "@qms/realtime/client"
 import { setRealtimeStatus, useRealtimeStatus } from "@qms/realtime/status"
 import { Button } from "@qms/ui/components/button"
+import { ThemeToggle } from "@qms/ui/components/theme-toggle"
 import { AudioLines, Maximize, Volume2, VolumeX } from "@qms/ui/components/display-control-icons"
 
 const usePreferences = create<{ muted: boolean; toggle: () => void }>((set) => ({
@@ -31,7 +32,7 @@ export function DisplayScreen({
   const soundCheck = useRef<HTMLAudioElement | null>(null)
   const [controlError, setControlError] = useState<string>()
   const [controlsVisible, setControlsVisible] = useState(true)
-  const [latestCall, setLatestCall] = useState<{ number: string; revision: number }>()
+  const [latestCall, setLatestCall] = useState<{ number: string; revision: number; highlighted: boolean }>()
   const muted = usePreferences((state) => state.muted)
   const toggle = usePreferences((state) => state.toggle)
   const connectionStatus = useRealtimeStatus((state) => state.status)
@@ -107,9 +108,9 @@ export function DisplayScreen({
       onEvent(event) {
         reconcile()
         if (event.type !== "queue.ticket.called" && event.type !== "queue.ticket.recalled") return
-        setLatestCall({ number: event.data.ticket_number, revision: Date.now() })
+        setLatestCall({ number: event.data.ticket_number, revision: Date.now(), highlighted: true })
         clearTimeout(highlight)
-        highlight = setTimeout(() => setLatestCall((call) => call && { ...call, number: "" }), 6500)
+        highlight = setTimeout(() => setLatestCall((call) => call && { ...call, highlighted: false }), 10_000)
         const counter = event.data.counter_code || event.data.counter_name
         if (!counter) return
         announcements.current?.enqueue(ticketAnnouncement(event.data.ticket_number, counter))
@@ -136,20 +137,15 @@ export function DisplayScreen({
       )
     : called
   return (
-    <main className="flex min-h-svh flex-col gap-3 px-[clamp(12px,1.65vw,32px)] py-[2vh] landscape:md:h-dvh landscape:md:overflow-hidden">
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border pb-2">
+    <main className="flex min-h-svh flex-col gap-3 px-4 py-4 landscape:md:h-dvh landscape:md:overflow-hidden landscape:md:px-[clamp(24px,2vw,32px)] landscape:md:py-6">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
         <div className="min-w-0">
           <h1 className="truncate text-[clamp(1.25rem,2vw,2.25rem)] font-semibold">
             {state?.branch.name ?? "Queue Display"}
           </h1>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <span
-            role="status"
-            aria-label={connected ? "Live updates connected" : "Live updates disconnected"}
-            title={connected ? "Live updates connected" : "Live updates disconnected"}
-            className={`size-2.5 rounded-full ${connected ? "bg-success" : "bg-destructive"}`}
-          />
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {muted && <span className="flex items-center gap-1.5 text-sm font-medium text-warning"><VolumeX aria-hidden="true" className="size-4" /> Sound off</span>}
           <div
             className={`flex flex-wrap gap-2 transition-opacity duration-200 motion-reduce:transition-none ${controlsVisible ? "opacity-100" : "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100"}`}
           >
@@ -179,27 +175,26 @@ export function DisplayScreen({
             >
               {muted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
             </Button>
-            {!muted && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-11"
-                aria-label="Test sound"
-                title="Test sound"
-                onClick={async () => {
-                  setControlError(undefined)
-                  const audio = (soundCheck.current ??= new Audio("/sound-check.wav"))
-                  audio.currentTime = 0
-                  try {
-                    await audio.play()
-                  } catch {
-                    setControlError("Audio playback was blocked. Unmute this browser tab and check the TV output.")
-                  }
-                }}
-              >
-                <AudioLines aria-hidden="true" />
-              </Button>
-            )}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11"
+              disabled={muted}
+              aria-label="Test sound"
+              title={muted ? "Enable sound to run a test" : "Test sound"}
+              onClick={async () => {
+                setControlError(undefined)
+                const audio = (soundCheck.current ??= new Audio("/sound-check.wav"))
+                audio.currentTime = 0
+                try {
+                  await audio.play()
+                } catch {
+                  setControlError("Audio playback was blocked. Unmute this browser tab and check the TV output.")
+                }
+              }}
+            >
+              <AudioLines aria-hidden="true" />
+            </Button>
             <Button
               variant="ghost"
               size="icon"
@@ -218,8 +213,17 @@ export function DisplayScreen({
             >
               <Maximize aria-hidden="true" />
             </Button>
+            <ThemeToggle />
           </div>
-          {state && <DisplayClock timeZone={state.branch.timezone} />}
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <span
+              role="status"
+              aria-label={connected ? "Live updates connected" : "Live updates disconnected"}
+              title={connected ? "Live updates connected" : "Live updates disconnected"}
+              className={`size-2.5 shrink-0 rounded-full ${connected ? "bg-success" : "bg-destructive"}`}
+            />
+            {state && <DisplayClock timeZone={state.branch.timezone} />}
+          </div>
         </div>
       </header>
       {query.isError && !expired && (
@@ -251,7 +255,7 @@ export function DisplayScreen({
               title="Now calling"
               tickets={orderedCalls}
               calling
-              highlighted={latestCall?.number}
+              highlighted={latestCall?.highlighted ? latestCall.number : undefined}
             />
             <ActiveStage title="Now serving" tickets={serving} compact={surge} />
           </div>
@@ -273,13 +277,16 @@ export function DisplayScreen({
           )}
         </section>
       )}
-      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border pt-2 text-sm text-muted-foreground">
         <p>
           {called.length > 0
             ? "Please proceed to your assigned counter."
             : state && state.total_waiting === 0 && serving.length === 0
               ? `Welcome to ${state.branch.name}. Please take a ticket at the kiosk.`
               : "Please keep your ticket ready."}
+        </p>
+        <p lang="my" className="leading-relaxed">
+          {called.length > 0 ? "မိမိနံပါတ်ခေါ်လျှင် သတ်မှတ်ထားသော ကောင်တာသို့ သွားပါ။" : "တန်းစီလက်မှတ်ကို အသင့်ကိုင်ထားပေးပါ။"}
         </p>
         {controlError && <p role="alert">{controlError}</p>}
       </footer>
@@ -308,17 +315,18 @@ function ActiveStage({
   const pageSize = calling ? 12 : compact ? 8 : 12
   const pages = Math.max(1, Math.ceil(tickets.length / pageSize))
   const currentPage = page % pages
+  const spotlight = calling && tickets.length === 1
   useEffect(() => {
     if (pages <= 1) return
     const timer = setTimeout(
       () => setPage((value) => (value + 1) % pages),
-      calling ? (highlighted ? 6500 : 5500) : 7000,
+      calling ? (highlighted ? 10_000 : 5500) : 7000,
     )
     return () => clearTimeout(timer)
   }, [calling, highlighted, page, pages])
   return (
-    <section className="min-w-0 rounded-xl border border-border bg-card p-3">
-      <h2 className="flex items-center gap-3 text-[clamp(1.25rem,2vw,3rem)] font-semibold">
+    <section className="flex min-h-0 min-w-0 flex-col rounded-xl border border-border bg-card p-3">
+      <h2 className="flex items-center gap-3 text-[clamp(1.25rem,1.7vw,2.75rem)] font-semibold tracking-tight">
         {title}
         <span
           className={
@@ -338,39 +346,43 @@ function ActiveStage({
       {tickets.length ? (
         <ul
           key={currentPage}
-          className={`qpass-page mt-2 grid gap-2 sm:grid-cols-2 ${compact ? "landscape:md:grid-cols-4" : "landscape:md:grid-cols-3"}`}
+          className={`qpass-page mt-2 grid gap-2 ${spotlight ? "min-h-0 flex-1 grid-cols-1" : compact ? "sm:grid-cols-2 landscape:md:grid-cols-4" : "sm:grid-cols-2 landscape:md:grid-cols-3"}`}
         >
           {tickets.slice(currentPage * pageSize, (currentPage + 1) * pageSize).map((ticket) => (
             <li
               key={ticket.id}
               className={
                 ticket.ticket_number === highlighted
-                  ? "flex min-w-0 items-center justify-between gap-2 rounded-xl border border-primary bg-primary/20 px-2 py-1"
+                  ? "flex min-w-0 items-center justify-between gap-2 rounded-lg border border-primary bg-primary text-primary-foreground ring-2 ring-inset ring-primary-foreground/50 px-2 py-1"
                   : calling
-                    ? "flex min-w-0 items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/10 px-2 py-1"
-                    : "flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-background px-2 py-1"
+                    ? "flex min-w-0 items-center justify-between gap-2 rounded-lg border border-primary bg-primary text-primary-foreground px-2 py-1"
+                    : "flex min-w-0 items-center justify-between gap-2 rounded-lg border-b border-border px-2 py-1"
               }
             >
               <strong
                 className={
-                  calling
+                  spotlight
+                    ? "pl-3 text-[clamp(2.5rem,5.5vw,8rem)] leading-none tracking-tight tabular-nums"
+                    : calling
                     ? "text-[clamp(1.5rem,2.2vw,4rem)] leading-tight tabular-nums"
                     : "text-[clamp(1.375rem,1.75vw,3.5rem)] leading-tight tabular-nums"
                 }
               >
                 {ticket.ticket_number}
+                {ticket.ticket_number === highlighted && <span className="block text-xs font-semibold">Just called</span>}
               </strong>
               <span
-                className="truncate rounded bg-muted px-1.5 text-[clamp(1rem,1.35vw,2.5rem)] font-semibold tabular-nums"
+                className={`min-w-0 rounded-md px-2 text-right font-semibold leading-tight tabular-nums ${calling ? "bg-primary-foreground/10" : "bg-muted"} ${spotlight ? "mr-3 text-[clamp(1.25rem,2.5vw,4rem)]" : "text-[clamp(1rem,1.35vw,2.5rem)]"}`}
                 title={ticket.counter_name ?? ticket.counter_code}
               >
-                {ticket.counter_code || ticket.counter_name}
+                <span className="block text-xs font-medium">Counter</span>
+                <span className="block truncate">{ticket.counter_code || ticket.counter_name || "—"}</span>
               </span>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="mt-2 text-muted-foreground">
+        <p className="mt-3 rounded-lg bg-muted/40 px-3 py-2 text-muted-foreground">
           {calling ? "No tickets being called" : "No tickets in service"}
         </p>
       )}
@@ -379,9 +391,8 @@ function ActiveStage({
 }
 
 function WaitingRail({ tickets, total, surge }: { tickets: WaitingTicket[]; total: number; surge: boolean }) {
-  const large = total > 48 || surge
-  const compact = total > 24 || surge
-  const visible = large ? tickets.slice(0, surge ? 12 : 24) : tickets
+  const visible = tickets.slice(0, surge ? 8 : 10)
+  const large = total > visible.length
   const ranges = new Map<string, string[]>()
   if (large) {
     for (const { ticket_number } of tickets.slice(visible.length)) {
@@ -397,20 +408,16 @@ function WaitingRail({ tickets, total, surge }: { tickets: WaitingTicket[]; tota
   })
   return (
     <section className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-3">
-      <h2 className="flex items-center justify-between gap-2 text-[clamp(1.25rem,2vw,3rem)] font-semibold">
+      <h2 className="flex items-center justify-between gap-2 border-b border-border pb-2 text-[clamp(1.25rem,1.7vw,2.75rem)] font-semibold tracking-tight">
         Waiting queue <span className="rounded-md bg-muted px-2 tabular-nums">{total}</span>
       </h2>
-      {large && <p className="mt-2 font-medium text-muted-foreground">Up next</p>}
+      {visible.length > 0 && <p className="mt-2 font-medium text-muted-foreground">Up next</p>}
       {visible.length > 0 && (
-        <ul className={compact ? "mt-2 grid grid-cols-4 gap-1" : "mt-2 grid grid-cols-3 gap-1.5"}>
+        <ul className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1">
           {visible.map((ticket) => (
             <li
               key={ticket.ticket_number}
-              className={
-                compact
-                  ? "rounded bg-muted px-0.5 py-0.5 text-center text-[clamp(20px,1.25vw,48px)] leading-tight font-semibold tabular-nums"
-                  : "rounded bg-muted px-1 py-1 text-center text-[clamp(20px,1.55vw,60px)] leading-tight font-semibold tabular-nums"
-              }
+              className="border-b border-border px-1 py-1 text-center text-[clamp(24px,2.1vw,72px)] leading-tight font-semibold tabular-nums"
             >
               {ticket.ticket_number}
             </li>

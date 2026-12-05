@@ -1,8 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { AdminNav } from "@/components/admin-nav"
-import { NuqsAdapter } from "nuqs/adapters/next/app"
 import { parseAsInteger, useQueryStates } from "nuqs"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { ColumnDef } from "@tanstack/react-table"
@@ -16,6 +14,7 @@ import { Input } from "@qms/ui/components/input"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@qms/ui/components/sheet"
 import { DataTable } from "@qms/ui/data-table/data-table"
 import { ConfirmDialog } from "@qms/ui/patterns/confirm-dialog"
+import { MoreActionItem, MoreActions } from "@qms/ui/components/more-actions"
 import { toast } from "@qms/ui/components/sonner"
 
 const columns: ColumnDef<Branch>[] = [
@@ -30,11 +29,7 @@ const columns: ColumnDef<Branch>[] = [
 ]
 
 export function BranchesView(props: { scope: string; csrf: string }) {
-  return (
-    <NuqsAdapter>
-      <BranchesTable {...props} />
-    </NuqsAdapter>
-  )
+  return <BranchesTable {...props} />
 }
 
 function BranchesTable({ scope, csrf }: { scope: string; csrf: string }) {
@@ -65,25 +60,25 @@ function BranchesTable({ scope, csrf }: { scope: string; csrf: string }) {
       id: "actions",
       header: "Actions",
       cell: ({ row }) => (
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => setEditing(row.original)}>
-            Edit
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={status.isPending}
-            onClick={() => setBranchToToggle(row.original)}
-          >
-            {row.original.is_active ? "Deactivate" : "Activate"}
-          </Button>
-        </div>
+        <MoreActions
+          destructive={row.original.is_active ? (
+            <MoreActionItem destructive disabled={status.isPending} onSelect={() => setBranchToToggle(row.original)}>
+              Deactivate branch
+            </MoreActionItem>
+          ) : undefined}
+        >
+          <MoreActionItem onSelect={() => setEditing(row.original)}>Edit</MoreActionItem>
+          {!row.original.is_active && (
+            <MoreActionItem disabled={status.isPending} onSelect={() => setBranchToToggle(row.original)}>
+              Activate branch
+            </MoreActionItem>
+          )}
+        </MoreActions>
       ),
     },
   ]
   return (
-    <main className="mx-auto max-w-6xl space-y-5 px-6 py-10">
-      <AdminNav scope={{ actor: scope, csrf, superAdmin: true }} />
+    <section className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-semibold">Branches</h1>
         <Button onClick={() => setEditing("new")}>Add branch</Button>
@@ -131,7 +126,7 @@ function BranchesTable({ scope, csrf }: { scope: string; csrf: string }) {
           loading={query.isPending}
         />
       )}
-    </main>
+    </section>
   )
 }
 

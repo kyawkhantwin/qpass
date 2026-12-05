@@ -1,8 +1,0 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <queries>
-        <package android:name="woyou.aidlservice.jiuiv5" />
-    </queries>
-    <application>
-        <activity android:name=".PrinterDiagnosticActivity" android:exported="true" />
-    </application>
-</manifest>

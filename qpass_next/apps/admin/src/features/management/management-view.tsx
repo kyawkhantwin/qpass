@@ -25,6 +25,7 @@ import { Badge } from "@qms/ui/components/badge"
 import { DataTable } from "@qms/ui/data-table/data-table"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@qms/ui/components/select"
 import { ConfirmDialog } from "@qms/ui/patterns/confirm-dialog"
+import { MoreActionItem, MoreActions } from "@qms/ui/components/more-actions"
 import { toast } from "@qms/ui/components/sonner"
 import { BranchScopeView, type BranchScope } from "@/features/branch-scope/branch-scope"
 
@@ -174,33 +175,32 @@ function Records({
       id: "actions",
       header: "Actions",
       cell: ({ row }) => (
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setEditor({ row: row.original })}>
-            Edit
-          </Button>
+        <MoreActions>
+          <MoreActionItem onSelect={() => setEditor({ row: row.original })}>Edit</MoreActionItem>
           {resource === "counters" && (
             <>
-              <Button
-                variant="outline"
-                onClick={() => setEditor({ row: row.original, assignment: "services" })}
-              >
+              <MoreActionItem onSelect={() => setEditor({ row: row.original, assignment: "services" })}>
                 Services
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => setEditor({ row: row.original, assignment: "operator" })}
-              >
+              </MoreActionItem>
+              <MoreActionItem onSelect={() => setEditor({ row: row.original, assignment: "operator" })}>
                 {row.original.user_id ? "Change operator" : "Assign operator"}
-              </Button>
+              </MoreActionItem>
             </>
           )}
-        </div>
+        </MoreActions>
       ),
     },
   ]
+  const pageTitle = resource === "services" ? "Services" : resource === "counters" ? "Counters" : "Users"
   return (
     <>
-      <Button onClick={() => setEditor({})}>Add {config.label.toLowerCase()}</Button>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="grid gap-1">
+          <h1 className="text-[1.625rem] font-semibold tracking-tight">{pageTitle}</h1>
+          <p className="text-sm text-muted-foreground">Manage {pageTitle.toLowerCase()} for this branch.</p>
+        </div>
+        <Button onClick={() => setEditor({})}>Add {config.label.toLowerCase()}</Button>
+      </header>
       {editor && (
         <EditorForm
           key={(editor.row?.id ?? "new") + (editor.assignment ?? "")}

@@ -35,6 +35,8 @@
 
 :root {
   color-scheme: light;
+  --radius: 0.5rem;
+  --surface-raised: oklch(1 0 0);
   --background: oklch(0.975 0.005 270);
   --foreground: oklch(0.22 0.025 255);
   --card: oklch(1 0 0);
@@ -52,15 +54,16 @@
   --secondary-foreground: oklch(0.28 0.035 255);
   --accent: oklch(0.94 0.025 250);
   --accent-foreground: oklch(0.28 0.035 255);
-  --destructive: oklch(0.56 0.2 25);
+  --destructive: oklch(0.48 0.2 25);
   --destructive-foreground: oklch(0.99 0 0);
-  --success: oklch(0.58 0.15 150);
-  --warning: oklch(0.72 0.15 75);
+  --success: oklch(0.46 0.15 150);
+  --warning: oklch(0.48 0.13 75);
   --sidebar: oklch(0.97 0.008 250);
 }
 
 .dark {
   color-scheme: dark;
+  --surface-raised: oklch(0.22 0.035 255);
   --background: oklch(0.18 0.035 255);
   --foreground: oklch(0.96 0.012 250);
   --card: oklch(0.22 0.035 255);
@@ -78,10 +81,10 @@
   --secondary-foreground: var(--foreground);
   --accent: oklch(0.29 0.04 255);
   --accent-foreground: var(--foreground);
-  --destructive: oklch(0.65 0.18 25);
+  --destructive: oklch(0.72 0.17 25);
   --destructive-foreground: oklch(0.16 0.02 25);
-  --success: oklch(0.68 0.14 150);
-  --warning: oklch(0.78 0.14 75);
+  --success: oklch(0.74 0.13 150);
+  --warning: oklch(0.82 0.12 75);
   --sidebar: oklch(0.205 0.035 255);
 }
 
@@ -91,15 +94,90 @@
   }
 
   :focus-visible {
-    outline-color: var(--ring);
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
 
   body {
     min-width: 0;
+    min-height: 100svh;
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-geist-sans), var(--font-noto-sans-myanmar), system-ui, sans-serif;
     font-feature-settings: "tnum" 1;
     font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--primary) 18%, transparent);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    button,
+    a,
+    input,
+    textarea,
+    [role="button"] {
+      transition-duration: 150ms;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      scroll-behavior: auto !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  [data-slot="card"] {
+    box-shadow: none;
+  }
+
+  [data-slot="sheet-content"] {
+    text-align: left;
+  }
+
+  [data-slot="sheet-content"] form,
+  [data-slot="dialog-content"] form {
+    text-align: left;
+  }
+
+  :where(input, textarea, select):not([type="checkbox"]):not([type="radio"]) {
+    min-height: 2.5rem;
+    border-radius: 0.5rem;
+  }
+
+  table th {
+    font-weight: 500;
+    color: var(--muted-foreground);
+  }
+
+  table tbody tr {
+    transition: background-color 120ms ease;
+  }
+
+  table tbody tr:hover {
+    background: color-mix(in oklab, var(--muted) 58%, transparent);
   }
 }

@@ -23,6 +23,7 @@ type Rule = {
   query?: z.ZodType
   body?: z.ZodType
   response: z.ZodType
+  upstreamPath?: string
 }
 const id = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 const branchPath = new RegExp("^/admin/branches/" + id + "$", "i")
@@ -69,6 +70,7 @@ const rules: Record<Application, Rule[]> = {
   cashier: [
     { method: "GET", path: /^\/counter\/me$/, response: apiSuccessSchema(counterSchema) },
     { method: "GET", path: /^\/counter\/queue$/, query: pagination, response: paginatedResponseSchema(ticketSchema) },
+    { method: "GET", path: /^\/counter\/services$/, upstreamPath: "/kiosk/services", query: pagination, response: paginatedResponseSchema(serviceSchema) },
     { method: "GET", path: /^\/counter\/current-ticket$/, response: apiSuccessSchema(currentTicketSchema) },
     { method: "POST", path: /^\/counter\/(open|close|pause|resume)$/, body: empty, response: apiSuccessSchema(counterSchema) },
     { method: "POST", path: /^\/counter\/call-next$/, body: action, response: apiSuccessSchema(callNextResultSchema) },
@@ -127,7 +129,7 @@ export function forward(application: Application) {
       }
     }
     try {
-      const response = await upstream(path + url.search, { method: request.method, token: session.token, body, signal: request.signal })
+      const response = await upstream((rule.upstreamPath ?? path) + url.search, { method: request.method, token: session.token, body, signal: request.signal })
       if (response.status === 401) await clearSession(application)
       if (!response.ok) return upstreamFailure(response)
       const data = rule.response.safeParse(await response.json().catch(() => null))

@@ -148,6 +148,9 @@ func (s Service) GenerateTicket(ctx context.Context, actor identity.Principal, r
 		return GenerateResult{}, err
 	}
 
+	if branch, lookupErr := s.Repo.BranchInfo(ctx, branchID); lookupErr == nil {
+		result.Ticket.BranchTimezone = branch.Timezone
+	}
 	if result.Created {
 		s.publish(ctx, QueueNotification{
 			EventID:       event.ID,

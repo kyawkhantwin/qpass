@@ -16,24 +16,27 @@ export function useAppTheme() {
 export function AppThemeProvider({
   children,
   forcedTheme,
+  defaultTheme = "system",
 }: {
   children: ReactNode
   forcedTheme?: "light" | "dark"
+  defaultTheme?: Theme | "system"
 }) {
-  const [resolvedTheme, setResolvedTheme] = useState<Theme>(forcedTheme ?? "light")
+  const [resolvedTheme, setResolvedTheme] = useState<Theme>(forcedTheme ?? (defaultTheme === "system" ? "light" : defaultTheme))
   useEffect(() => {
     const system = window.matchMedia("(prefers-color-scheme: dark)")
     const sync = () => {
       let saved: string | null = null
       try { saved = localStorage.getItem("theme") } catch {}
-      const theme = forcedTheme ?? (saved === "light" || saved === "dark" ? saved : system.matches ? "dark" : "light")
+      const fallback = defaultTheme === "system" ? (system.matches ? "dark" : "light") : defaultTheme
+      const theme = forcedTheme ?? (saved === "light" || saved === "dark" ? saved : fallback)
       document.documentElement.classList.toggle("dark", theme === "dark")
       setResolvedTheme(theme)
     }
     sync()
     system.addEventListener("change", sync)
     return () => system.removeEventListener("change", sync)
-  }, [forcedTheme])
+  }, [defaultTheme, forcedTheme])
 
   function setTheme(theme: Theme) {
     if (forcedTheme) return

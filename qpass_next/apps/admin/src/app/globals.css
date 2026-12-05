@@ -1,22 +1,42 @@
 @import "@qms/ui/globals.css";
 @source "..";
 
-main:has(> [data-admin-sidebar]) {
+main[data-admin-shell] {
+  min-height: 100svh;
   padding-top: 0;
 }
 
-main:has(> [data-admin-sidebar]) > h1 {
+main[data-admin-shell] h1 {
   font-size: 1.625rem;
-  letter-spacing: -0.035em;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.03em;
 }
 
-@media (min-width: 64rem) {
-  main:has(> [data-admin-sidebar]) {
-    max-width: none;
-    margin-left: 15rem;
-  }
+main[data-admin-shell] [data-slot="card"] {
+  border-radius: 0.75rem;
+}
 
-  main:has(> [data-admin-sidebar="collapsed"]) {
-    margin-left: 4rem;
+main[data-admin-shell] label {
+  text-align: left;
+}
+
+main[data-admin-shell] :where(input, textarea, button, [role="combobox"]) {
+  scroll-margin-block: 1rem;
+}
+
+@media (min-width: 48rem) {
+  main[data-admin-shell] {
+    max-width: none;
+    margin-left: 14rem;
+    padding-right: 1rem;
+    padding-left: 1rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  main[data-admin-shell] {
+    padding-right: 1rem;
+    padding-left: 1rem;
   }
 }

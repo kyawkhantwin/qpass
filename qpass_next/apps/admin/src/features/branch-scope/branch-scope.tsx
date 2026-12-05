@@ -3,10 +3,7 @@
 import type { ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs"
-import { NuqsAdapter } from "nuqs/adapters/next/app"
 import { branchesApi } from "@qms/api-client/endpoints/branches"
-import { Button } from "@qms/ui/components/button"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@qms/ui/components/select"
 
 export type BranchScope = { actor: string; assignedBranch?: string; superAdmin: boolean; csrf: string }
 
@@ -17,11 +14,7 @@ export function BranchScopeView({
   scope: BranchScope
   children: (branchId: string) => ReactNode
 }) {
-  return (
-    <NuqsAdapter>
-      <BranchPicker scope={scope}>{children}</BranchPicker>
-    </NuqsAdapter>
-  )
+  return <BranchPicker scope={scope}>{children}</BranchPicker>
 }
 
 function BranchPicker({
@@ -31,7 +24,7 @@ function BranchPicker({
   scope: BranchScope
   children: (branchId: string) => ReactNode
 }) {
-  const [params, setParams] = useQueryStates({
+  const [params] = useQueryStates({
     branch: parseAsString.withDefault(""),
     branchPage: parseAsInteger.withDefault(1),
     page: parseAsInteger.withDefault(1),
@@ -49,55 +42,8 @@ function BranchPicker({
       : options[0]?.id
     : scope.assignedBranch
 
-  return (
-    <>
-      {scope.superAdmin && (
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="grid gap-1 text-sm font-medium">
-            Operating branch
-            <Select
-              value={branchId ?? ""}
-              onValueChange={(value) => void setParams({ branch: value, page: 1 })}
-            >
-              <SelectTrigger className="min-w-64">
-                <SelectValue placeholder="Select a branch" />
-              </SelectTrigger>
-              <SelectContent>
-                {options.map((branch) => (
-                  <SelectItem key={branch.id} value={branch.id}>
-                    {branch.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </label>
-          {branchPage > 1 && (
-            <Button
-              variant="outline"
-              onClick={() => void setParams({ branchPage: branchPage - 1, branch: "", page: 1 })}
-            >
-              Previous branches
-            </Button>
-          )}
-          {branchPage < (branches.data?.pagination.total_pages ?? 0) && (
-            <Button
-              variant="outline"
-              onClick={() => void setParams({ branchPage: branchPage + 1, branch: "", page: 1 })}
-            >
-              More branches
-            </Button>
-          )}
-          {branches.isPending && <p role="status">Loading branches…</p>}
-          {branches.isError && <Button onClick={() => void branches.refetch()}>Retry branches</Button>}
-        </div>
-      )}
-      {branchId ? (
-        <div key={branchId} className="space-y-5">
-          {children(branchId)}
-        </div>
-      ) : (
-        <p>Choose an available branch to continue.</p>
-      )}
-    </>
-  )
+  if (scope.superAdmin && branches.isPending) return <p role="status">Loading the selected branch…</p>
+  if (branches.isError && scope.superAdmin) return <p role="alert">Branch selection is unavailable. Use the navigation bar to retry.</p>
+  if (!branchId) return <p role="status">Choose an available branch from the navigation bar to continue.</p>
+  return <div key={branchId} className="space-y-5">{children(branchId)}</div>
 }

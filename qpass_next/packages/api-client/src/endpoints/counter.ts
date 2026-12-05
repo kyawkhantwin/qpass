@@ -1,13 +1,15 @@
 import { apiSuccessSchema } from "@qms/contracts/common/api.schema"
 import { paginatedResponseSchema } from "@qms/contracts/common/pagination.schema"
 import { counterSchema } from "@qms/contracts/counter/counter.schema"
+import { serviceSchema } from "@qms/contracts/service/service.schema"
 import { callNextResultSchema, currentTicketSchema, ticketSchema } from "@qms/contracts/queue/ticket.schema"
 import { request } from "../browser"
 
 export const counterApi = {
   counter: (signal: AbortSignal) => request("/api/counter/me", apiSuccessSchema(counterSchema), { signal }),
   current: (signal: AbortSignal) => request("/api/counter/current-ticket", apiSuccessSchema(currentTicketSchema), { signal }),
-  queue: (signal: AbortSignal) => request("/api/counter/queue", paginatedResponseSchema(ticketSchema), { signal }),
+  queue: (signal: AbortSignal) => request("/api/counter/queue?page=1&page_size=20", paginatedResponseSchema(ticketSchema), { signal }),
+  services: (signal: AbortSignal) => request("/api/counter/services?page=1&page_size=100", paginatedResponseSchema(serviceSchema), { signal }),
   command(action: "open" | "close" | "pause" | "resume", csrfToken: string) {
     return request("/api/counter/" + action, apiSuccessSchema(counterSchema), { method: "POST", csrfToken })
   },

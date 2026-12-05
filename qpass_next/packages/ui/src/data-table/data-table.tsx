@@ -53,19 +53,29 @@ export function DataTable<Row extends { id: string }>({
             ))}
           </TableHeader>
           <TableBody>
-            {table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id}>
-                {row.getVisibleCells().map((cell) => (
+            {loading
+              ? Array.from({ length: 5 }, (_, rowIndex) => (
+                  <TableRow key={`skeleton-${rowIndex}`} aria-hidden="true">
+                    {columns.map((column, columnIndex) => (
+                      <TableCell key={`skeleton-${rowIndex}-${columnIndex}`}>
+                        <span className="block h-3 w-2/3 animate-pulse rounded bg-muted motion-reduce:animate-none" />
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))
+              : table.getRowModel().rows.map((row) => (
+                  <TableRow key={row.id}>
+                    {row.getVisibleCells().map((cell) => (
                   <TableCell
                     key={cell.id}
                     className={cell.column.id === "actions" ? "text-right [&>div]:justify-end" : undefined}
                   >
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </TableCell>
+                    ))}
+                  </TableRow>
                 ))}
-              </TableRow>
-            ))}
-            {!data.length && (
+            {!loading && !data.length && (
               <TableRow>
                 <TableCell
                   colSpan={columns.length}

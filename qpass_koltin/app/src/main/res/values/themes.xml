@@ -1,5 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.MyApplication" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.MyApplication" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">@color/kiosk_primary</item>
+        <item name="colorPrimaryVariant">@color/kiosk_primary</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorSecondary">@color/kiosk_primary</item>
+        <item name="android:fontFamily">@font/noto_sans_myanmar</item>
+        <item name="android:windowBackground">@color/kiosk_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@color/kiosk_background</item>
+        <item name="android:statusBarColor">@color/kiosk_background</item>
+        <item name="materialButtonStyle">@style/Widget.QPass.Button</item>
+    </style>
+
+    <style name="Widget.QPass.Button" parent="Widget.MaterialComponents.Button">
+        <item name="cornerRadius">8dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+    </style>
 </resources>

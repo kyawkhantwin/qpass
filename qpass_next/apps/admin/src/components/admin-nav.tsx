@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@qms/ui/lib/utils"
 import type { BranchScope } from "@/features/branch-scope/branch-scope"
 
-export function AdminNav({ scope }: { scope: BranchScope }) {
+export function AdminNav({ scope, websocketUrl }: { scope: BranchScope; websocketUrl: string }) {
   const pathname = usePathname()
   const client = useQueryClient()
   const signOut = useSignOut(scope.csrf)
@@ -47,7 +47,6 @@ export function AdminNav({ scope }: { scope: BranchScope }) {
   const branchQuery = new URLSearchParams(
     branchId ? { branch: branchId, ...(branchPage > 1 ? { branchPage: String(branchPage) } : {}) } : {},
   ).toString()
-  const websocketUrl = process.env.NEXT_PUBLIC_WS_URL
 
   useEffect(() => {
     if (!branchId || !websocketUrl) {

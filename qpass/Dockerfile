@@ -13,11 +13,14 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/qms-api ./cmd/api 
 
 FROM alpine:3.22
 
-RUN apk add --no-cache ca-certificates tzdata \
-    && addgroup -S qms \
+RUN addgroup -S qms \
     && adduser -S qms -G qms
 
 WORKDIR /app
+
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=builder /usr/local/go/lib/time/zoneinfo.zip /app/zoneinfo.zip
+ENV ZONEINFO=/app/zoneinfo.zip
 
 COPY --from=builder /out/qms-api /app/qms-api
 COPY --from=builder /out/qms-migrate /app/qms-migrate

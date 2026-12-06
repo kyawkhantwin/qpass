@@ -32,7 +32,7 @@ const labels: Record<Command, string> = {
   skip: "Skip ticket",
 }
 
-export function CounterWorkspace({ scope, csrf }: { scope: string; csrf: string }) {
+export function CounterWorkspace({ scope, csrf, endpoint }: { scope: string; csrf: string; endpoint: string }) {
   const client = useQueryClient()
   const lock = useRef(false)
   const [transferOpen, setTransferOpen] = useState(false)
@@ -96,7 +96,6 @@ export function CounterWorkspace({ scope, csrf }: { scope: string; csrf: string 
     counter.error.status === 404 &&
     counter.error.code === "RESOURCE_NOT_FOUND"
   const branchId = assignment?.branch_id
-  const endpoint = process.env.NEXT_PUBLIC_WS_URL
 
   useEffect(() => {
     let active = true

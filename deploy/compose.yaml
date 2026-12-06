@@ -11,6 +11,7 @@ x-web: &web
 
 x-web-env: &web-env
   INTERNAL_API_URL: http://backend:8080
+  WS_PUBLIC_URL: ${WS_PUBLIC_URL:?Set WS_PUBLIC_URL}
 
 services:
   postgres:

@@ -8,30 +8,45 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"qpass/internal/platform/observability"
 )
 
 // WithTransaction runs fn inside a PostgreSQL transaction with bounded rollback.
-func WithTransaction(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, opts pgx.TxOptions, fn func(pgx.Tx) error) error {
+func WithTransaction(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, opts pgx.TxOptions, fn func(pgx.Tx) error) (result error) {
 	tx, err := pool.BeginTx(ctx, opts)
 	if err != nil {
-		return err
+		return &observability.TransactionError{State: "NOT_STARTED", Err: &observability.StageError{Stage: "TRANSACTION_BEGIN", Err: err}}
 	}
 	committed := false
+	commitAttempted := false
 	defer func() {
 		if committed {
 			return
 		}
 		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		if rbErr := tx.Rollback(rollbackCtx); rbErr != nil && !errors.Is(rbErr, pgx.ErrTxClosed) && logger != nil {
-			logger.Error("transaction rollback failed", "error", rbErr)
+		rbErr := tx.Rollback(rollbackCtx)
+		state := "UNKNOWN"
+		if errors.Is(result, pgx.ErrTxCommitRollback) || (!commitAttempted && rbErr == nil) {
+			state = "ROLLED_BACK"
+		}
+		if rbErr != nil && !errors.Is(rbErr, pgx.ErrTxClosed) {
+			if !commitAttempted {
+				state = "ROLLBACK_FAILED"
+			}
+			observability.Log(ctx, logger, slog.LevelError, "database.rollback.failed", "Could not confirm rollback",
+				append(observability.ErrorFields(rbErr), slog.String("transaction_state", state), slog.String("outcome", "FAILURE"))...)
+		}
+		if result != nil {
+			result = &observability.TransactionError{State: state, Err: result}
 		}
 	}()
 	if err := fn(tx); err != nil {
 		return err
 	}
+	commitAttempted = true
 	if err := tx.Commit(ctx); err != nil {
-		return errors.Join(errors.New("transaction commit failed"), err)
+		return &observability.StageError{Stage: "TRANSACTION_COMMIT", Err: err}
 	}
 	committed = true
 	return nil

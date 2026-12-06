@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"qpass/internal/platform/observability"
 	"time"
 
 	"github.com/google/uuid"
@@ -37,12 +38,23 @@ func (s Service) now() time.Time {
 }
 
 func (s Service) publish(ctx context.Context, note QueueNotification) {
+	fields := []slog.Attr{
+		slog.String("audit_event_id", note.EventID),
+		slog.String("resource_id", note.Data.TicketID),
+		slog.String("resource_branch_id", note.BranchID),
+		slog.String("resource_type", "ticket"),
+		slog.String("operation", note.Type),
+		slog.String("transaction_state", "COMMITTED"),
+	}
+	observability.Log(ctx, s.Logger, slog.LevelInfo, "queue.change.committed", "Queue change and audit event committed",
+		append(fields, slog.String("outcome", "SUCCESS"))...)
 	if s.Publisher == nil {
 		return
 	}
 	if err := s.Publisher.Publish(ctx, note); err != nil && s.Logger != nil {
-		s.Logger.Error("post-commit notification publish failed",
-			"event_type", note.Type, "event_id", note.EventID, "branch_id", note.BranchID, "error", err)
+		observability.Log(ctx, s.Logger, slog.LevelError, "queue.notification.failed", "Committed queue change could not be published",
+			append(fields, slog.String("outcome", "PARTIAL_SUCCESS"), slog.String("stage", "REALTIME_PUBLISH"),
+				slog.Attr{Key: "diagnostic", Value: slog.GroupValue(observability.ErrorFields(err)...)})...)
 	}
 }
 
@@ -122,6 +134,7 @@ func (s Service) GenerateTicket(ctx context.Context, actor identity.Principal, r
 		}
 		userID, deviceID := actorFields(actor)
 		meta, _ := json.Marshal(map[string]any{
+			"to_status":     ticket.Status,
 			"service_id":    serviceID,
 			"ticket_number": ticketNumber,
 			"priority":      priority,
@@ -150,6 +163,11 @@ func (s Service) GenerateTicket(ctx context.Context, actor identity.Principal, r
 
 	if branch, lookupErr := s.Repo.BranchInfo(ctx, branchID); lookupErr == nil {
 		result.Ticket.BranchTimezone = branch.Timezone
+	}
+	if !result.Created {
+		observability.Log(ctx, s.Logger, slog.LevelInfo, "queue.issue.replayed", "Existing ticket returned for a repeated issuance request",
+			slog.String("outcome", "DUPLICATE"), slog.String("resource_id", result.Ticket.ID),
+			slog.String("issue_request_id", requestID))
 	}
 	if result.Created {
 		s.publish(ctx, QueueNotification{
@@ -244,6 +262,7 @@ func (s Service) CallNext(ctx context.Context, actor identity.Principal, request
 		updated.ServicePrefix = svc.Prefix
 		updated.CounterCode = counter.Code
 		updated.CounterName = counter.Name
+		meta, _ := json.Marshal(map[string]string{"from_status": string(waiting.Status), "to_status": string(updated.Status)})
 
 		event, err = tx.InsertEvent(ctx, InsertEventParams{
 			BranchID:  branchID,
@@ -252,6 +271,7 @@ func (s Service) CallNext(ctx context.Context, actor identity.Principal, request
 			UserID:    &actor.Subject,
 			RequestID: reqID,
 			EventType: domain.EventCalled,
+			Metadata:  meta,
 		})
 		if err != nil {
 			return err
@@ -380,6 +400,7 @@ func (s Service) operateCounterTicket(
 			updated.CounterName = counter.Name
 		}
 
+		meta, _ := json.Marshal(map[string]string{"from_status": string(ticket.Status), "to_status": string(updated.Status)})
 		event, err = tx.InsertEvent(ctx, InsertEventParams{
 			BranchID:  branchID,
 			TicketID:  updated.ID,
@@ -387,6 +408,7 @@ func (s Service) operateCounterTicket(
 			UserID:    &actor.Subject,
 			RequestID: reqID,
 			EventType: eventType,
+			Metadata:  meta,
 		})
 		return err
 	})
@@ -481,6 +503,8 @@ func (s Service) Transfer(ctx context.Context, actor identity.Principal, ticketI
 		updated.ServicePrefix = targetSvc.Prefix
 
 		metaMap := map[string]any{
+			"from_status":     ticket.Status,
+			"to_status":       updated.Status,
 			"from_service_id": fromServiceID,
 			"to_service_id":   targetServiceID,
 		}
@@ -562,10 +586,11 @@ func (s Service) Cancel(ctx context.Context, actor identity.Principal, requested
 		updated.ServiceNameMM = svc.NameMM
 		updated.ServicePrefix = svc.Prefix
 
-		var meta json.RawMessage
+		metaFields := map[string]string{"from_status": string(ticket.Status), "to_status": string(updated.Status)}
 		if reason != "" {
-			meta, _ = json.Marshal(map[string]string{"reason": reason})
+			metaFields["reason"] = reason
 		}
+		meta, _ := json.Marshal(metaFields)
 		userID, deviceID := actorFields(actor)
 		event, err = tx.InsertEvent(ctx, InsertEventParams{
 			BranchID:  branchID,

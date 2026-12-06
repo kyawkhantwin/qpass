@@ -1,0 +1,21 @@
+- generic [active] [ref=f6e1]:
+  - main [ref=f6e2]:
+    - generic [ref=f6e3]:
+      - generic [ref=f6e4]:
+        - paragraph [ref=f6e5]: QPass
+        - heading "Counter Portal" [level=1] [ref=f6e6]
+        - paragraph [ref=f6e7]: Sign in with your staff account.
+      - generic [ref=f6e8]:
+        - generic [ref=f6e9]:
+          - text: Username
+          - textbox "Username" [ref=f6e10]
+        - generic [ref=f6e11]:
+          - text: Password
+          - textbox "Password" [ref=f6e12]
+        - button "Sign in" [ref=f6e13]
+  - region "Notifications alt+T"
+  - button "Open Tanstack query devtools" [ref=f6e64] [cursor=pointer]
+  - generic [ref=f6e115]:
+    - generic [ref=f6e116]: Drag to move the badge to another corner. To move it with a keyboard, open Preferences and choose Position.
+    - button "Open Next.js Dev Tools" [ref=f6e119]
+  - alert [ref=f6e123]

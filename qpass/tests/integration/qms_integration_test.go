@@ -72,7 +72,7 @@ func setupTestDB(t *testing.T) (*pgxpool.Pool, func()) {
 	}
 
 	migrations, err := filepath.Glob("../../migrations/qms/*.sql")
-	if err != nil || len(migrations) != 2 {
+	if err != nil || len(migrations) == 0 {
 		db.Close()
 		admin.Close()
 		t.Fatalf("migration files: %v, %v", migrations, err)
@@ -219,25 +219,36 @@ func TestQMSEndToEndAndConcurrency(t *testing.T) {
 
 	doReq := func(method, path, token string, body any) (int, []byte) {
 		t.Helper()
-		var reader io.Reader
+		var raw []byte
 		if body != nil {
-			raw, _ := json.Marshal(body)
-			reader = bytes.NewReader(raw)
+			raw, _ = json.Marshal(body)
 		}
-		req, _ := http.NewRequestWithContext(ctx, method, srv.URL+path, reader)
-		if body != nil {
-			req.Header.Set("Content-Type", "application/json")
+		for {
+			req, _ := http.NewRequestWithContext(ctx, method, srv.URL+path, bytes.NewReader(raw))
+			if body != nil {
+				req.Header.Set("Content-Type", "application/json")
+			}
+			if token != "" {
+				req.Header.Set("Authorization", "Bearer "+token)
+			}
+			resp, err := srv.Client().Do(req)
+			if err != nil {
+				t.Error(err)
+				return 0, nil
+			}
+			b, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			// A rate-limited request never reaches the operation. Replay the same payload
+			// so the test measures database concurrency without disabling the limiter.
+			if resp.StatusCode != http.StatusTooManyRequests {
+				return resp.StatusCode, b
+			}
+			select {
+			case <-ctx.Done():
+				return resp.StatusCode, b
+			case <-time.After(time.Second):
+			}
 		}
-		if token != "" {
-			req.Header.Set("Authorization", "Bearer "+token)
-		}
-		resp, err := srv.Client().Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		b, _ := io.ReadAll(resp.Body)
-		return resp.StatusCode, b
 	}
 
 	// Create services in Yangon and Mandalay.

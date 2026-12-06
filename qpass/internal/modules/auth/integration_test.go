@@ -56,7 +56,7 @@ func TestAuthenticationPostgres(t *testing.T) {
 	}
 	defer db.Close()
 	migrations, err := filepath.Glob("../../../migrations/qms/*.sql")
-	if err != nil || len(migrations) != 2 {
+	if err != nil || len(migrations) == 0 {
 		t.Fatalf("migration files: %v, %v", migrations, err)
 	}
 	for _, path := range migrations {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"qpass/internal/platform/httpapi"
+	"qpass/internal/platform/observability"
 	"qpass/internal/platform/security"
 	"qpass/internal/shared/identity"
 )
@@ -43,7 +44,8 @@ func Register(mux *http.ServeMux, service *Service, logger *slog.Logger, timeout
 func (h HTTP) Require(permission string, handler http.HandlerFunc) http.Handler {
 	return h.protect(false, func(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 		if !p.Allows(permission) {
-			h.logger.Warn("permission denied", "request_id", httpapi.RequestID(r.Context()), "actor_id", p.Subject, "permission", permission)
+			observability.Log(r.Context(), h.logger, slog.LevelWarn, "security.permission.denied", "Required permission was denied",
+				slog.String("permission", permission), slog.String("outcome", "DENIED"), slog.String("route", r.Pattern))
 			httpapi.Error(w, r, 403, "FORBIDDEN", "Insufficient permissions.")
 			return
 		}
@@ -102,11 +104,12 @@ func (h HTTP) login(device bool) http.HandlerFunc {
 		}
 		p, token, err := login(ctx, name, secret)
 		if err != nil {
-			h.logger.Warn("authentication rejected", "request_id", httpapi.RequestID(r.Context()), "actor_type", kind)
 			h.failure(w, r, err)
 			return
 		}
-		h.logger.Info("authentication succeeded", "request_id", httpapi.RequestID(r.Context()), "actor_id", p.Subject, "branch_id", p.BranchID)
+		httpapi.ObservePrincipal(w, p)
+		observability.Log(identity.WithPrincipal(r.Context(), p), h.logger, slog.LevelInfo,
+			"security.authentication.succeeded", "Authentication succeeded", slog.String("outcome", "SUCCESS"))
 		httpapi.Success(w, r, 200, map[string]any{"access_token": token, "token_type": "Bearer", "principal": p})
 	}
 }
@@ -125,6 +128,7 @@ func (h HTTP) protect(userOnly bool, next func(http.ResponseWriter, *http.Reques
 			h.failure(w, r, err)
 			return
 		}
+		httpapi.ObservePrincipal(w, p)
 		if userOnly && p.ActorType != "USER" {
 			httpapi.Error(w, r, 403, "FORBIDDEN", "This operation requires a staff account.")
 			return
@@ -171,8 +175,7 @@ func (h HTTP) failure(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, context.DeadlineExceeded):
 		httpapi.Error(w, r, 503, "SERVICE_UNAVAILABLE", "Authentication is temporarily unavailable.")
 	default:
-		h.logger.Error("authentication failed", "request_id", httpapi.RequestID(r.Context()))
-		httpapi.Error(w, r, 500, "INTERNAL_SERVER_ERROR", "Internal server error.")
+		httpapi.WriteAppError(w, r, h.logger, err)
 	}
 }
 

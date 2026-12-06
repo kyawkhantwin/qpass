@@ -9,12 +9,16 @@ test("speaks calls in sequence and clears queued audio on mute", (context) => {
   let chimes = 0
   let cancelled = 0
   let muted = false
-  globalThis.window = { speechSynthesis: {
-    speak(utterance) { spoken.push(utterance) },
-    cancel() { cancelled += 1 },
-  } }
   globalThis.SpeechSynthesisUtterance = class {
     constructor(text) { this.text = text }
+  }
+  globalThis.window = {
+    SpeechSynthesisUtterance: globalThis.SpeechSynthesisUtterance,
+    speechSynthesis: {
+      getVoices() { return [] },
+      speak(utterance) { spoken.push(utterance) },
+      cancel() { cancelled += 1 },
+    },
   }
 
   const queue = createAnnouncementQueue({ isMuted: () => muted, chime: () => { chimes += 1 } })

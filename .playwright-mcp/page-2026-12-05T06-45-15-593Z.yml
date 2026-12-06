@@ -1,0 +1,15 @@
+- generic [active] [ref=f3e1]:
+  - main [ref=f3e2]:
+    - generic [ref=f3e3]:
+      - generic [ref=f3e4]:
+        - heading "Display setup" [level=2] [ref=f3e5]
+        - paragraph [ref=f3e6]: Enter the one-time setup code provided by your queue administrator to connect this screen to its branch.
+      - generic [ref=f3e8]:
+        - generic [ref=f3e9]:
+          - text: Display setup code
+          - textbox "Display setup code" [ref=f3e10]
+        - button "Activate display" [ref=f3e11]
+  - region "Notifications alt+T"
+  - generic [ref=f3e14]:
+    - generic [ref=f3e15]: Drag to move the badge to another corner. To move it with a keyboard, open Preferences and choose Position.
+    - button "Open Next.js Dev Tools" [ref=f3e18]

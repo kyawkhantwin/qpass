@@ -10,6 +10,7 @@ import (
 	"qpass/internal/modules/queue/application"
 	"qpass/internal/modules/queue/domain"
 	"qpass/internal/platform/database"
+	"qpass/internal/platform/observability"
 	"qpass/internal/shared/apperror"
 )
 
@@ -187,7 +188,10 @@ func (t txRepo) InsertEvent(ctx context.Context, p application.InsertEventParams
 		&ev.DeviceID, &ev.RequestID, &evType, &ev.Metadata, &ev.CreatedAt,
 	)
 	ev.EventType = domain.EventType(evType)
-	return ev, err
+	if err != nil {
+		return ev, &observability.StageError{Stage: "AUDIT_PERSISTENCE", Err: err}
+	}
+	return ev, nil
 }
 
 func (t txRepo) LockCounterByOperator(ctx context.Context, branchID, userID string) (application.CounterState, error) {

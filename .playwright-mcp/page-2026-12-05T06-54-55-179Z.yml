@@ -1,0 +1,20 @@
+- generic [active] [ref=f4e1]:
+  - main [ref=f4e2]:
+    - generic [ref=f4e3]:
+      - generic [ref=f4e4]:
+        - paragraph [ref=f4e5]: QPass
+        - heading "Admin Portal" [level=1] [ref=f4e6]
+        - paragraph [ref=f4e7]: Sign in with your staff account.
+      - generic [ref=f4e8]:
+        - generic [ref=f4e9]:
+          - text: Username
+          - textbox "Username" [ref=f4e10]
+        - generic [ref=f4e11]:
+          - text: Password
+          - textbox "Password" [ref=f4e12]
+        - button "Sign in" [ref=f4e13]
+  - region "Notifications alt+T"
+  - generic [ref=f4e16]:
+    - generic [ref=f4e17]: Drag to move the badge to another corner. To move it with a keyboard, open Preferences and choose Position.
+    - button "Open Next.js Dev Tools" [ref=f4e20]
+  - alert [ref=f4e24]

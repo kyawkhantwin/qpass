@@ -1,24 +1,90 @@
-# QPass server deployment
+# QPass production deployment (`utsmyanmar.com`)
 
-Copy `compose.yaml` and `.env.example` to the server. Save the filled configuration as `.env` in the same directory. Place your existing backend device credential file at `DEVICE_CREDENTIALS_PATH` and ensure the backend container user can read it. Keep both files private.
+## Domains & routing
 
-Set the four image variables to images published by your build machine or CI. The backend image must include the API and migration executable from `qpass/Dockerfile`. Build each web image with its matching `APP_NAME` using `qpass_next/deploy/Dockerfile`. Set `WS_PUBLIC_URL` in the server's `.env` to the public backend WebSocket URL, for example `wss://api.example.com/api/v1/ws`.
+All web portals proxy server-side API calls to `backend:8080` over the internal Docker network, while `api-qpass.utsmyanmar.com` is exposed publicly for browser WebSockets (`wss://api-qpass.utsmyanmar.com/api/v1/ws`) and the Android kiosk app (`https://api-qpass.utsmyanmar.com`).
 
-Configure your HTTPS reverse proxy to route the public API and web origins to the loopback ports below. Enable WebSocket upgrades on the API route.
+| Public hostname | Loopback port | Service | Purpose |
+| --- | --- | --- | --- |
+| `admin-qpass.utsmyanmar.com` | `127.0.0.1:3000` | `admin` | Admin Portal |
+| `cashier-qpass.utsmyanmar.com` | `127.0.0.1:3001` | `cashier` | Cashier Counter Workspace |
+| `display-qpass.utsmyanmar.com` | `127.0.0.1:3002` | `display` | TV Queue Display |
+| `api-qpass.utsmyanmar.com` | `127.0.0.1:8080` | `backend` | Go API (Android Kiosk) & WebSocket (`/api/v1/ws`) |
 
-| Service | Loopback port |
-| --- | --- |
-| Go API | 8080 |
-| Admin | 3000 |
-| Cashier | 3001 |
-| Display | 3002 |
+Point DNS `A`/`AAAA` records for all four hostnames to the server before issuing TLS certificates.
 
-Sign in to your image registry first if the images are private. Then run from the deployment directory:
+## Container images (`register.utsmyanmar.com`)
+
+`.env` is configured to pull:
+
+- `register.utsmyanmar.com/qpass-backend:1.0.0`
+- `register.utsmyanmar.com/qpass-admin:1.0.0`
+- `register.utsmyanmar.com/qpass-cashier:1.0.0`
+- `register.utsmyanmar.com/qpass-display:1.0.0`
+
+If `qpass-backend:1.0.0` has not yet been pushed to `register.utsmyanmar.com`, build and push it from the repository root (`qpass/`):
 
 ```sh
-docker compose pull
-docker compose up -d
-docker compose ps -a
+docker build --platform linux/amd64 -t register.utsmyanmar.com/qpass-backend:1.0.0 ./qpass
+docker push register.utsmyanmar.com/qpass-backend:1.0.0
 ```
 
-Compose starts PostgreSQL, applies embedded migrations, then starts the API and web apps. The migration container should exit successfully. PostgreSQL persists in the `postgres-data` volume. For a fresh database, provision the initial administrator and branch using the existing backend seed command before signing in. Pair the TV display using its setup code from Admin.
+## Server setup
+
+1. Copy `compose.yaml`, `.env`, and `devices.json` to the deployment directory on the server (e.g., `/opt/qpass`). Keep `.env` and `devices.json` private:
+
+   ```sh
+   chmod 600 .env
+   chmod 644 devices.json   # or chown 100:101 devices.json && chmod 400 devices.json
+   ```
+
+2. Configure your HTTPS reverse proxy on the host using either:
+   - **Caddy (automatic Let's Encrypt HTTPS)**: copy `Caddyfile` to `/etc/caddy/Caddyfile` and reload Caddy (`sudo systemctl reload caddy`).
+   - **Nginx**: copy `nginx/qpass.conf` to `/etc/nginx/sites-available/qpass.conf`, enable it, issue certificates with Certbot for the four hostnames, and reload Nginx (`sudo nginx -t && sudo systemctl reload nginx`).
+
+3. Sign in to the private registry and start the stack:
+
+   ```sh
+   docker login register.utsmyanmar.com
+   docker compose pull
+   docker compose up -d
+   docker compose ps -a
+   ```
+
+   Compose starts PostgreSQL, runs `qms-migrate up` (`migrate` should exit `0`), then starts `backend`, `admin`, `cashier`, and `display`.
+
+## Initial bootstrap
+
+1. Create the initial `SUPER_ADMIN` user (password must be 12–128 characters, supplied on stdin):
+
+   ```sh
+   printf '%s\n' 'YOUR_STRONG_ADMIN_PASSWORD' | docker compose exec -T backend /app/qms-seed admin
+   ```
+
+2. Sign in at `https://admin-qpass.utsmyanmar.com` to create a branch, services, counters, and users.
+3. Pair TV displays at `https://display-qpass.utsmyanmar.com` using pairing codes generated in Admin.
+4. For Android Kiosk devices (`KIOSK`), generate an Argon2id secret hash (12–128 characters) and add the device entry to `devices.json`, then restart `backend`:
+
+   ```sh
+   printf '%s\n' 'YOUR_KIOSK_SECRET' | docker compose exec -T backend /app/qms-seed hash-device
+   ```
+
+   Example `devices.json`:
+
+   ```json
+   {
+     "devices": [
+       {
+         "id": "kiosk-main-01",
+         "type": "KIOSK",
+         "branch_id": "<branch-uuid>",
+         "secret_hash": "<argon2id-hash>",
+         "is_active": true
+       }
+     ]
+   }
+   ```
+
+   ```sh
+   docker compose restart backend
+   ```

@@ -1,0 +1,36 @@
+{
+	# Optional: set your ACME notification email
+	# email admin@utsmyanmar.com
+}
+
+admin-qpass.utsmyanmar.com {
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
+	request_body {
+		max_size 1MB
+	}
+	reverse_proxy 127.0.0.1:3000
+}
+
+cashier-qpass.utsmyanmar.com {
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
+	request_body {
+		max_size 1MB
+	}
+	reverse_proxy 127.0.0.1:3001
+}
+
+display-qpass.utsmyanmar.com {
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
+	request_body {
+		max_size 1MB
+	}
+	reverse_proxy 127.0.0.1:3002
+}
+
+api-qpass.utsmyanmar.com {
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
+	request_body {
+		max_size 1MB
+	}
+	reverse_proxy 127.0.0.1:8080
+}

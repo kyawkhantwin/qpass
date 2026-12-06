@@ -11,20 +11,18 @@ import (
 	"mime"
 	"net"
 	"net/http"
-	"runtime/debug"
 	"strconv"
 	"time"
 
 	"github.com/google/uuid"
+	"qpass/internal/platform/observability"
 	"qpass/internal/shared/apperror"
+	"qpass/internal/shared/identity"
 )
-
-type requestKey struct{}
 
 // RequestID returns the per-request correlation identifier from ctx.
 func RequestID(ctx context.Context) string {
-	id, _ := ctx.Value(requestKey{}).(string)
-	return id
+	return observability.RequestID(ctx)
 }
 
 // Middleware attaches request ID, security headers, panic recovery, and access logging.
@@ -32,7 +30,7 @@ func Middleware(next http.Handler, logger *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		id := uuid.NewString()
-		r = r.WithContext(context.WithValue(r.Context(), requestKey{}, id))
+		r = r.WithContext(observability.WithRequestID(r.Context(), id))
 		w.Header().Set("X-Request-ID", id)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
@@ -41,13 +39,42 @@ func Middleware(next http.Handler, logger *slog.Logger) http.Handler {
 		writer := &statusWriter{ResponseWriter: w}
 		defer func() {
 			if rec := recover(); rec != nil {
-				logger.Error("HTTP handler panic", "request_id", id, "route", r.Pattern, "panic", rec, "stack", string(debug.Stack()))
+				observability.Log(r.Context(), logger, slog.LevelError, "http.request.panic", "HTTP handler panicked",
+					slog.String("route", r.Pattern), slog.String("outcome", "FAILURE"))
 				if writer.status == 0 {
 					Error(writer, r, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Internal server error.")
 				}
 			}
-			logger.Info("HTTP request", "request_id", id, "method", r.Method, "route", r.Pattern,
-				"status", writer.status, "bytes", writer.bytes, "duration_ms", time.Since(start).Milliseconds())
+			status := writer.status
+			if status == 0 {
+				status = http.StatusOK
+			}
+			if status < 400 && (r.URL.Path == "/health/live" || r.URL.Path == "/health/ready") {
+				return
+			}
+			duration := time.Since(start)
+			level, outcome := slog.LevelInfo, "SUCCESS"
+			switch {
+			case status >= 500:
+				level, outcome = slog.LevelError, "FAILURE"
+			case status == 401 || status == 403:
+				level, outcome = slog.LevelWarn, "DENIED"
+			case status == 409:
+				outcome = "CONFLICT"
+			case status == 400 || status == 422:
+				outcome = "INVALID"
+			case status >= 400:
+				outcome = "REJECTED"
+			case duration >= time.Second && status != http.StatusSwitchingProtocols:
+				level = slog.LevelWarn
+			}
+			ctx := r.Context()
+			if writer.principal != nil {
+				ctx = identity.WithPrincipal(ctx, *writer.principal)
+			}
+			observability.Log(ctx, logger, level, "http.request.completed", "HTTP request completed",
+				slog.String("method", r.Method), slog.String("route", r.Pattern), slog.String("outcome", outcome),
+				slog.String("error_code", writer.errorCode), slog.Int("status", status), slog.Int("bytes", writer.bytes), slog.Int64("duration_ms", duration.Milliseconds()))
 		}()
 		next.ServeHTTP(writer, r)
 	})
@@ -67,8 +94,17 @@ func WithTimeout(timeout time.Duration, next http.Handler) http.Handler {
 
 type statusWriter struct {
 	http.ResponseWriter
-	status int
-	bytes  int
+	status    int
+	bytes     int
+	errorCode string
+	principal *identity.Principal
+}
+
+// ObservePrincipal is called only after authentication succeeds.
+func ObservePrincipal(w http.ResponseWriter, principal identity.Principal) {
+	if writer, ok := w.(*statusWriter); ok {
+		writer.principal = &principal
+	}
 }
 
 func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -95,10 +131,11 @@ func (w *statusWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	if !ok {
 		return nil, nil, http.ErrNotSupported
 	}
-	if w.status == 0 {
+	conn, buf, err := hj.Hijack()
+	if err == nil && w.status == 0 {
 		w.status = http.StatusSwitchingProtocols
 	}
-	return hj.Hijack()
+	return conn, buf, err
 }
 
 // Flush preserves streaming compatibility when supported by the underlying writer.
@@ -122,6 +159,9 @@ func Page(w http.ResponseWriter, r *http.Request, data any, page, size, total in
 }
 
 func Error(w http.ResponseWriter, r *http.Request, status int, code, message string) {
+	if writer, ok := w.(*statusWriter); ok {
+		writer.errorCode = code
+	}
 	write(w, status, map[string]any{
 		"success":    false,
 		"error":      map[string]any{"code": code, "message": message},
@@ -130,6 +170,9 @@ func Error(w http.ResponseWriter, r *http.Request, status int, code, message str
 }
 
 func ValidationError(w http.ResponseWriter, r *http.Request, message string, details []apperror.FieldError) {
+	if writer, ok := w.(*statusWriter); ok {
+		writer.errorCode = "VALIDATION_ERROR"
+	}
 	if message == "" {
 		message = "The request contains invalid fields."
 	}
@@ -147,6 +190,11 @@ func ValidationError(w http.ResponseWriter, r *http.Request, message string, det
 func WriteAppError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error) {
 	var appErr *apperror.Error
 	if errors.As(err, &appErr) {
+		if appErr.Status >= 500 {
+			observability.Log(r.Context(), logger, slog.LevelError, "http.request.failed", "Application operation failed",
+				append(observability.ErrorFields(err), slog.String("api_error_code", appErr.Code),
+					slog.String("route", r.Pattern), slog.String("outcome", "FAILURE"))...)
+		}
 		if len(appErr.Details) > 0 {
 			ValidationError(w, r, appErr.Message, appErr.Details)
 			return
@@ -155,12 +203,13 @@ func WriteAppError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, 
 		return
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
+		observability.Log(r.Context(), logger, slog.LevelWarn, "http.request.timeout", "Request deadline exceeded",
+			append(observability.ErrorFields(err), slog.String("route", r.Pattern), slog.String("outcome", "TIMEOUT"))...)
 		Error(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Request timed out.")
 		return
 	}
-	if logger != nil {
-		logger.Error("unhandled application error", "request_id", RequestID(r.Context()), "route", r.Pattern, "error", err)
-	}
+	observability.Log(r.Context(), logger, slog.LevelError, "http.request.failed", "Unexpected application failure",
+		append(observability.ErrorFields(err), slog.String("route", r.Pattern), slog.String("outcome", "FAILURE"))...)
 	Error(w, r, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Internal server error.")
 }
 

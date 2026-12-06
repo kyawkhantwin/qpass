@@ -98,10 +98,6 @@ func (h *Handler) GenerateTicket(w http.ResponseWriter, r *http.Request) {
 	if res.Created {
 		status = http.StatusCreated
 	}
-	h.logger.Info("ticket generated",
-		"actor_id", actor.Subject, "branch_id", res.Ticket.BranchID, "service_id", res.Ticket.ServiceID,
-		"ticket_id", res.Ticket.ID, "ticket_number", res.Ticket.TicketNumber, "created", res.Created,
-		"request_id", httpapi.RequestID(r.Context()))
 	httpapi.Success(w, r, status, res.Ticket)
 }
 
@@ -138,11 +134,6 @@ func (h *Handler) CallNext(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		httpapi.WriteAppError(w, r, h.logger, err)
 		return
-	}
-	if res.Ticket != nil {
-		h.logger.Info("ticket called",
-			"actor_id", actor.Subject, "branch_id", res.Ticket.BranchID, "counter_id", res.Ticket.CounterID,
-			"ticket_id", res.Ticket.ID, "ticket_number", res.Ticket.TicketNumber, "request_id", httpapi.RequestID(r.Context()))
 	}
 	httpapi.Success(w, r, http.StatusOK, res)
 }
@@ -196,9 +187,6 @@ func (h *Handler) Transfer(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteAppError(w, r, h.logger, err)
 		return
 	}
-	h.logger.Info("ticket transferred",
-		"actor_id", actor.Subject, "branch_id", ticket.BranchID, "ticket_id", ticket.ID,
-		"to_service_id", ticket.ServiceID, "request_id", httpapi.RequestID(r.Context()))
 	httpapi.Success(w, r, http.StatusOK, ticket)
 }
 

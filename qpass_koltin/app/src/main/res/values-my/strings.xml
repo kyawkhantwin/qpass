@@ -17,10 +17,12 @@
     <string name="status_ready">အသင့်ဖြစ်ပါပြီ · လက်မှတ်ကို ယူပါ</string>
     <string name="network_unavailable">ကွန်ရက်မရရှိပါ · ဝန်ထမ်းထံ အကူအညီတောင်းပါ</string>
     <string name="service_unavailable">ဝန်ဆောင်မှုကို ယခုမရနိုင်ပါ · ဝန်ထမ်းထံ အကူအညီတောင်းပါ</string>
-    <string name="printer_staff_help">ဝန်ထမ်းတစ်ဦးထံ အကူအညီတောင်းပါ</string>
+    <string name="printer_staff_help">ပရင်တာကို စစ်ဆေးရန်လိုအပ်ပါသည်။ တန်းစီနံပါတ်ကို ရယူနိုင်ပြီး ပုံနှိပ်လက်မှတ်အတွက် ဝန်ထမ်းထံ အကူအညီတောင်းပါ။</string>
     <string name="try_again">ထပ်မံကြိုးစားပါ</string>
     <string name="staff_recovery">ဝန်ထမ်းမှ လက်မှတ်ပြန်လည်ရယူရန်</string>
     <string name="ticket_success_heading">တန်းစီစာရင်းထဲသို့ ထည့်ပြီးပါပြီ</string>
+    <string name="finish_no_printer">နောက်တစ်ဦး ဆက်လက်အသုံးပြုရန်</string>
+    <string name="finish_no_printer_my">နောက်တစ်ဦး ဆက်လက်အသုံးပြုရန်</string>
     <string name="ticket_saved_heading">သင့်နံပါတ်ကို သိမ်းဆည်းပြီးပါပြီ</string>
     <string name="queue_number_label">သင့်တန်းစီနံပါတ်</string>
     <string name="ticket_print_submitted">ပရင်တာသို့ လက်မှတ်ပို့ပြီးပါပြီ။ ထွက်လာသောလက်မှတ်ကို ယူပါ။ မထွက်လာပါက ဝန်ထမ်းထံ အကူအညီတောင်းပါ။</string>

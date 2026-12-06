@@ -20,7 +20,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import com.sunmi.peripheral.printer.InnerPrinterCallback
-import com.sunmi.peripheral.printer.ICallback
+import com.sunmi.peripheral.printer.InnerResultCallback
 import com.sunmi.peripheral.printer.InnerPrinterManager
 import com.sunmi.peripheral.printer.SunmiPrinterService
 import kotlinx.coroutines.CompletableDeferred
@@ -69,7 +69,7 @@ internal class SunmiK2PrinterAdapter(private val context: Context) {
         val printer = service ?: return false
         if (!isReady()) return false
         val result = CompletableDeferred<Boolean>()
-        val callback = object : ICallback.Stub() {
+        val callback = object : InnerResultCallback() {
             override fun onRunResult(success: Boolean) {
                 if (!success) result.complete(false)
             }

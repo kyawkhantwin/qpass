@@ -1,12 +1,16 @@
 package com.shwebank.myapplication.core.network
 
+import android.util.Log
+import com.shwebank.myapplication.BuildConfig
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okio.Buffer
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -44,14 +48,28 @@ internal interface KioskApi {
                 url.encodedPath == "/" && url.query == null && url.fragment == null) {
                 "Enter the HTTPS origin of the Go API."
             }
-            val client = OkHttpClient.Builder()
+            val clientBuilder = OkHttpClient.Builder()
                 .connectTimeout(5, TimeUnit.SECONDS)
                 .readTimeout(15, TimeUnit.SECONDS)
                 .writeTimeout(10, TimeUnit.SECONDS)
                 .callTimeout(25, TimeUnit.SECONDS)
                 .followRedirects(false)
                 .retryOnConnectionFailure(false)
-                .build()
+            if (BuildConfig.DEBUG) {
+                clientBuilder.addInterceptor(Interceptor { chain: Interceptor.Chain ->
+                    val request = chain.request()
+                    val requestBody = request.body?.let { body ->
+                        val buffer = Buffer()
+                        body.writeTo(buffer)
+                        buffer.readUtf8()
+                    }.orEmpty()
+                    Log.d("QPassHttp", "${request.method} ${request.url}\n$requestBody")
+                    val response = chain.proceed(request)
+                    Log.d("QPassHttp", "${response.code} ${response.peekBody(1_048_576).string()}")
+                    response
+                })
+            }
+            val client = clientBuilder.build()
             return Retrofit.Builder()
                 .baseUrl(url)
                 .client(client)

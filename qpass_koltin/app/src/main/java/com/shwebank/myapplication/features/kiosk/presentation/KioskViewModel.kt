@@ -13,6 +13,7 @@ import com.shwebank.myapplication.PendingIssue
 import com.shwebank.myapplication.ProvisionedDevice
 import com.shwebank.myapplication.R
 import com.shwebank.myapplication.SunmiK2PrinterAdapter
+import com.shwebank.myapplication.BuildConfig
 import com.shwebank.myapplication.core.network.*
 import com.shwebank.myapplication.features.kiosk.domain.KioskScreen
 import java.util.UUID
@@ -79,7 +80,7 @@ internal class KioskViewModel(private val app: Application) : AndroidViewModel(a
     }
 
     fun finishTicket() {
-        if (finishing || isBusy || pendingIssue?.status != "PRINT_CONFIRMED") return
+        if (finishing || isBusy || pendingIssue?.status !in setOf("PRINT_CONFIRMED", "PRINT_NOT_AVAILABLE", "PRINT_UNKNOWN")) return
         finishing = true
         viewModelScope.launch {
             try {
@@ -129,7 +130,8 @@ internal class KioskViewModel(private val app: Application) : AndroidViewModel(a
     }
 
     private suspend fun authenticate(config: ProvisionedDevice): DeviceSession {
-        val response = KioskApi.create(config.apiOrigin).login(DeviceLogin(config.deviceId, config.secret))
+        val request = DeviceLogin(config.deviceId, config.secret)
+        val response = KioskApi.create(config.apiOrigin).login(request)
         return response.requireData("Device authentication failed. Check activation with an administrator.")
     }
 
@@ -196,13 +198,10 @@ internal class KioskViewModel(private val app: Application) : AndroidViewModel(a
     fun issueTicket(service: QueueService) {
         if (isBusy || finishing || pendingIssue != null) return
         if (!backendAvailable) return setBusy(false, text(R.string.service_unavailable))
-        if (!printerConnected) return setBusy(false, text(R.string.printer_staff_help))
         setBusy(true, app.getString(localized(R.string.ticket_generating, R.string.ticket_generating_my)))
         viewModelScope.launch {
             var savedRequestId: String? = null
             try {
-                printerReady = withContext(Dispatchers.IO) { printer.isReady() }
-                if (!printerReady) error("Printer needs attention. Please contact staff.")
                 val config = device ?: error("Device activation required.")
                 val requestId = UUID.randomUUID().toString()
                 savedRequestId = requestId
@@ -223,6 +222,13 @@ internal class KioskViewModel(private val app: Application) : AndroidViewModel(a
                 store.saveTicket(issued) // Persist ticket before touching printer hardware.
                 pendingIssue = pendingIssue?.copy(ticketJson = kotlinx.serialization.json.Json.encodeToString(issued), status = "GENERATED")
                 activeTicket = issued
+                printerReady = printerConnected && withContext(Dispatchers.IO) { printer.isReady() }
+                if (!printerReady) {
+                    store.updateStatus("PRINT_NOT_AVAILABLE")
+                    pendingIssue = pendingIssue?.copy(status = "PRINT_NOT_AVAILABLE")
+                    showTicket(issued, submitted = false)
+                    return@launch
+                }
                 store.updateStatus("PRINTING")
                 pendingIssue = pendingIssue?.copy(status = "PRINTING")
                 showTicket(issued, submitted = false, printing = true)

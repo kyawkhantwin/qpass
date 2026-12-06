@@ -126,9 +126,13 @@ class MainActivity : ComponentActivity() {
                                     Text(if (myanmar) ticket.serviceNameMyanmar ?: ticket.serviceName.orEmpty() else ticket.serviceName.orEmpty(),
                                         fontFamily = font, fontSize = 22.sp, textAlign = TextAlign.Center)
                                     Text(stringResource(detail), fontFamily = font, textAlign = TextAlign.Center)
-                                    if (printConfirmed) Button(onClick = { finishTicket() }, enabled = !isBusy && !finishing,
+                                    val canFinish = pendingIssue?.status in setOf("PRINT_CONFIRMED", "PRINT_NOT_AVAILABLE", "PRINT_UNKNOWN")
+                                    if (canFinish) Button(onClick = { finishTicket() }, enabled = !isBusy && !finishing,
                                         modifier = Modifier.heightIn(min = 56.dp)) {
-                                        Text(stringResource(localized(R.string.finish, R.string.finish_my)), fontFamily = font)
+                                        Text(stringResource(localized(
+                                            if (printConfirmed) R.string.finish else R.string.finish_no_printer,
+                                            if (printConfirmed) R.string.finish_my else R.string.finish_no_printer_my,
+                                        )), fontFamily = font)
                                     }
                                     if (!printingSlip) OutlinedButton(onClick = { requestMaintenanceAccess() }, modifier = Modifier.heightIn(min = 56.dp)) {
                                         Text(stringResource(localized(R.string.staff_assistance, R.string.staff_assistance_my)), fontFamily = font)
@@ -136,15 +140,16 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             KioskScreen.Services -> {
-                                val ready = networkAvailable && printerConnected && printerReady && backendAvailable
+                                val ready = networkAvailable && backendAvailable
                                 Text(stringResource(localized(R.string.service_heading, R.string.service_heading_my)),
                                     fontFamily = font, style = MaterialTheme.typography.headlineMedium)
                                 Text(stringResource(localized(R.string.service_subheading, R.string.service_subheading_my)), fontFamily = font)
                                 val status = when {
+                                    !printerConnected || !printerReady -> localized(R.string.printer_staff_help, R.string.printer_staff_help_my)
                                     ready -> localized(R.string.status_ready, R.string.status_ready_my)
                                     !networkAvailable -> localized(R.string.network_unavailable, R.string.network_unavailable_my)
                                     !backendAvailable -> localized(R.string.service_unavailable, R.string.service_unavailable_my)
-                                    else -> localized(R.string.printer_staff_help, R.string.printer_staff_help_my)
+                                    else -> localized(R.string.service_unavailable, R.string.service_unavailable_my)
                                 }
                                 Text(stringResource(status), fontFamily = font,
                                     color = if (ready) colorResource(R.color.kiosk_success) else MaterialTheme.colorScheme.error)

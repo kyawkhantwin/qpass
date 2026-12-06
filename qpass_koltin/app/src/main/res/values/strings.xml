@@ -16,7 +16,7 @@
     <string name="status_ready">Ready · Collect your printed ticket</string>
     <string name="network_unavailable">Network unavailable · Please ask staff for help</string>
     <string name="service_unavailable">Service temporarily unavailable · Please ask staff for help</string>
-    <string name="printer_staff_help">Please ask a staff member for assistance</string>
+    <string name="printer_staff_help">Printer needs attention. You can still get a queue number; ask staff for a printed ticket.</string>
     <string name="try_again">Try again</string>
     <string name="staff_recovery">Staff ticket recovery</string>
     <string name="ticket_success_heading">Collect your ticket</string>
@@ -26,6 +26,8 @@
     <string name="ticket_print_unknown">You’re in the queue. Show this number to a staff member for help with your slip.</string>
     <string name="staff_assistance">Staff assistance</string>
     <string name="finish">I collected my ticket</string>
+    <string name="finish_no_printer">Continue to next customer</string>
+    <string name="finish_no_printer_my">နောက်တစ်ဦး ဆက်လက်အသုံးပြုရန်</string>
     <string name="ticket_generating">Generating your ticket…</string>
     <string name="ticket_generating_my">တန်းစီလက်မှတ် ထုတ်ပေးနေပါသည်…</string>
     <string name="ticket_printing">Printing your ticket</string>

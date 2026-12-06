@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import Image from "next/image"
 import { DisplayClock } from "./display-clock"
 import { createAnnouncementQueue, createChime, ticketAnnouncement } from "./announcement-queue"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -408,9 +409,14 @@ function WaitingRail({ tickets, total, surge }: { tickets: WaitingTicket[]; tota
   })
   return (
     <section className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-3">
-      <h2 className="flex items-center justify-between gap-2 border-b border-border pb-2 text-[clamp(1.25rem,1.7vw,2.75rem)] font-semibold tracking-tight">
-        Waiting queue <span className="rounded-md bg-muted px-2 tabular-nums">{total}</span>
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+        <h2 className="flex items-center gap-2 text-[clamp(1.25rem,1.7vw,2.75rem)] font-semibold tracking-tight">
+          Waiting queue <span className="rounded-md bg-muted px-2 tabular-nums">{total}</span>
+        </h2>
+        <span className="relative h-8 w-20 shrink-0 rounded bg-white">
+          <Image src="/shwe-bank-logo.png" alt="Shwe Bank" fill sizes="80px" className="object-contain p-1" />
+        </span>
+      </div>
       {visible.length > 0 && <p className="mt-2 font-medium text-muted-foreground">Up next</p>}
       {visible.length > 0 && (
         <ul className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1">

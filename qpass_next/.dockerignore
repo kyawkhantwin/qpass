@@ -2,6 +2,7 @@
 **/.next
 **/.turbo
 **/.env*
+**/*.tsbuildinfo
 .git
 out
 coverage

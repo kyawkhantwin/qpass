@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { QueueCarousel } from "./queue-carousel"
 import { DisplaySettings, useDisplayOptions, type DisplayOptions } from "./display-settings"
+import { displayMessages } from "./display-messages"
 import { DisplayClock } from "./display-clock"
 import { createAnnouncementQueue, createChime, ticketAnnouncement } from "./announcement-queue"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -188,9 +189,9 @@ export function DisplayScreen({
         </section>
       )}
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-1 text-xs text-muted-foreground">
-        <p>When called, please proceed to your counter.</p>
+        <p>{displayMessages.en.instruction}</p>
         <p lang="my" className="leading-relaxed">
-          နံပါတ်ခေါ်ဆိုပါက သတ်မှတ်ကောင်တာသို့ ကြွရောက်ပေးပါ။
+          {displayMessages.my.instruction}
         </p>
         <div className="ml-auto flex min-w-0 flex-wrap items-center gap-1.5">
           <div
@@ -356,8 +357,8 @@ function ActiveStage({
         className={`flex min-w-0 items-center gap-3 rounded-md px-3 text-[clamp(1.25rem,1.7vw,2.75rem)] font-semibold tracking-tight ${calling ? "bg-warning/10 text-warning" : "bg-success/10 text-success"}`}
       >
         <HeaderMarquee
-          myanmar={calling ? "ယခု ခေါ်ဆိုနေပါသည်" : "ယခု ဝန်ဆောင်မှုပေးနေပါသည်"}
-          english={calling ? "Now calling" : "Now serving"}
+          myanmar={displayMessages.my[calling ? "calling" : "serving"]}
+          english={displayMessages.en[calling ? "calling" : "serving"]}
         />
         <span
           className={
@@ -378,8 +379,8 @@ function ActiveStage({
           heightScale={Math.max(options.cardHeightPercent, options.fontPercent) / 100} />
       ) : (
         <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 rounded-lg bg-muted/40 px-3 py-2 text-muted-foreground">
-          <span lang="my">{calling ? "ခေါ်ဆိုနေသော လက်မှတ် မရှိပါ" : "ဝန်ဆောင်မှုပေးနေသော လက်မှတ် မရှိပါ"}</span>
-          <span>{calling ? "No tickets being called" : "No tickets in service"}</span>
+          <span lang="my">{displayMessages.my[calling ? "noCalling" : "noServing"]}</span>
+          <span>{displayMessages.en[calling ? "noCalling" : "noServing"]}</span>
         </p>
       )}
     </section>
@@ -401,17 +402,11 @@ function WaitingRail({ tickets, total, columns, limit }: { tickets: WaitingTicke
   })
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col rounded-xl border border-border bg-card p-3">
-      <div className="flex shrink-0 items-center gap-2 border-b border-border pb-2">
-        <h2 className="flex min-w-0 flex-1 items-center gap-3 rounded-md bg-primary/10 px-3 text-[clamp(1.25rem,1.7vw,2.75rem)] font-semibold tracking-tight text-primary">
-          <HeaderMarquee myanmar="စောင့်ဆိုင်းနေသော တန်းစီစာရင်း" english="Waiting queue" />
-          <span className="rounded-md bg-primary/15 px-2 tabular-nums">{total}</span>
-        </h2>
-      </div>
+      <h1 className="flex min-w-0 shrink-0 items-center rounded-md bg-primary/10 px-3 text-[clamp(1.25rem,1.7vw,2.75rem)] font-semibold tracking-tight text-primary">
+        <HeaderMarquee myanmar={displayMessages.my.upNext} english={displayMessages.en.upNext} />
+      </h1>
       {visible.length > 0 && (
         <div className="min-h-0 overflow-y-auto">
-          <p className="mt-2 flex flex-wrap gap-x-2 font-medium text-muted-foreground">
-            <span>Up next</span><span lang="my">ဆက်လက်ခေါ်ဆိုမည့် နံပါတ်များ</span>
-          </p>
           <ul className="qpass-waiting-grid mt-2 grid gap-x-3 gap-y-1" style={{ "--queue-columns": columns } as CSSProperties}>
             {visible.map((ticket) => (
               <li key={ticket.ticket_number} className="qpass-ticket-waiting border-b border-border px-1 py-1 text-center leading-tight font-semibold tabular-nums">
@@ -423,15 +418,15 @@ function WaitingRail({ tickets, total, columns, limit }: { tickets: WaitingTicke
       )}
       {total === 0 && (
         <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
-          <span lang="my">စောင့်ဆိုင်းနေသော လက်မှတ် မရှိပါ။</span>
-          <span>No tickets waiting</span>
+          <span lang="my">{displayMessages.my.noWaiting}</span>
+          <span>{displayMessages.en.noWaiting}</span>
         </p>
       )}
       {total > visible.length && (
         <div className="mt-auto shrink-0 pt-3">
           <p className="flex flex-wrap gap-x-3 border-t border-border pt-2 font-semibold">
-            <span>+{total - visible.length} more waiting</span>
-            <span lang="my">နောက်ထပ် {total - visible.length} ဦး စောင့်ဆိုင်းနေပါသည်။</span>
+            <span>{displayMessages.en.moreWaiting(total - visible.length)}</span>
+            <span lang="my">{displayMessages.my.moreWaiting(total - visible.length)}</span>
           </p>
           {spans.length > 0 && (
             <p className="text-sm text-muted-foreground">

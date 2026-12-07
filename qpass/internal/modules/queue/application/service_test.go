@@ -60,7 +60,7 @@ func (f *fakeQueueRepo) ListTickets(context.Context, ListFilter) ([]domain.Ticke
 func (f *fakeQueueRepo) ListTicketEvents(context.Context, string, string, int, int) ([]domain.Event, int, error) {
 	return nil, 0, nil
 }
-func (f *fakeQueueRepo) CounterQueue(context.Context, string, string, string, int, int) ([]domain.Ticket, int, error) {
+func (f *fakeQueueRepo) CounterQueue(context.Context, string, string, string, domain.TicketStatus, string, int, int) ([]domain.Ticket, int, error) {
 	return nil, 0, nil
 }
 func (f *fakeQueueRepo) CounterCurrentTicket(context.Context, string, string) (*domain.Ticket, error) {
@@ -151,6 +151,9 @@ func (f *fakeQueueRepo) LockTicket(_ context.Context, branchID, ticketID string)
 func (f *fakeQueueRepo) TransitionTicket(_ context.Context, p TransitionTicketParams) (domain.Ticket, error) {
 	t := f.tickets[p.TicketID]
 	t.Status = p.NextStatus
+	if p.ResetQueueTime {
+		t.QueuedAt = time.Now()
+	}
 	if p.TargetService != nil {
 		t.ServiceID = *p.TargetService
 	}
@@ -167,6 +170,33 @@ func (f *fakeQueueRepo) TransitionTicket(_ context.Context, p TransitionTicketPa
 	}
 	f.tickets[t.ID] = t
 	return t, nil
+}
+
+func TestRequeuePreservesOriginalWaitingTime(t *testing.T) {
+	branchID, serviceID, operatorID, counterID, ticketID := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	repo := newFakeQueueRepo(branchID)
+	repo.services[serviceID] = ServiceState{ID: serviceID, BranchID: branchID, Active: true}
+	repo.counter = CounterState{ID: counterID, BranchID: branchID, UserID: &operatorID, Status: "OPEN", Active: true}
+	queuedAt := time.Date(2026, 12, 3, 2, 0, 0, 0, time.UTC)
+	repo.tickets[ticketID] = domain.Ticket{
+		ID: ticketID, BranchID: branchID, ServiceID: serviceID, CounterID: &counterID, ServedBy: &operatorID,
+		Status: domain.StatusSkipped, QueuedAt: queuedAt, TicketNumber: "T-0001", Priority: 0,
+	}
+	publisher := &spyPublisher{}
+	service := Service{Repo: repo, Publisher: publisher}
+	operator := identity.Principal{Subject: operatorID, BranchID: branchID, Role: identity.Operator}
+
+	ticket, err := service.Requeue(context.Background(), operator, ticketID, uuid.NewString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ticket.Status != domain.StatusWaiting || !ticket.QueuedAt.Equal(queuedAt) || ticket.TicketNumber != "T-0001" ||
+		ticket.Priority != 0 || ticket.CounterID != nil || ticket.ServedBy != nil {
+		t.Fatalf("requeued ticket should retain its original place and clear its assignment: %+v", ticket)
+	}
+	if len(publisher.events) != 1 || publisher.events[0].Type != "queue.ticket.requeued" {
+		t.Fatalf("expected one requeue notification, got %+v", publisher.events)
+	}
 }
 
 func TestQueueApplicationWorkflow(t *testing.T) {
@@ -196,7 +226,7 @@ func TestQueueApplicationWorkflow(t *testing.T) {
 
 	reqID := uuid.NewString()
 	res1, err := app.GenerateTicket(context.Background(), kiosk1, "", svcA, reqID, 0)
-	if err != nil || !res1.Created || res1.Ticket.TicketNumber != "A001" {
+	if err != nil || !res1.Created || res1.Ticket.TicketNumber != "A-0001" {
 		t.Fatalf("generate failed: %+v, err=%v", res1, err)
 	}
 
@@ -243,7 +273,7 @@ func TestQueueApplicationWorkflow(t *testing.T) {
 	// Post-commit publish error does NOT fail the committed command.
 	pub.err = errors.New("hub error")
 	res2, err := app.GenerateTicket(context.Background(), kiosk1, "", svcA, uuid.NewString(), 0)
-	if err != nil || !res2.Created || res2.Ticket.TicketNumber != "A002" {
+	if err != nil || !res2.Created || res2.Ticket.TicketNumber != "A-0002" {
 		t.Fatalf("publish failure must not fail committed command: %+v, err=%v", res2, err)
 	}
 }

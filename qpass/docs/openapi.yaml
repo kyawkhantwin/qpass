@@ -164,8 +164,16 @@ paths:
       responses: { '200': { description: Assigned counter } }
   /api/v1/counter/queue:
     get:
-      summary: List waiting tickets eligible for operator's counter
-      responses: { '200': { description: Paginated waiting queue } }
+      summary: List today's waiting or skipped tickets eligible for the operator's counter
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [WAITING, SKIPPED], default: WAITING }
+        - name: ticket_number
+          in: query
+          description: Match an exact ticket number.
+          schema: { type: string, maxLength: 20 }
+      responses: { '200': { description: Paginated counter queue } }
   /api/v1/counter/current-ticket:
     get:
       summary: Get active ticket on operator's counter
@@ -209,7 +217,7 @@ paths:
   /api/v1/counter/tickets/{id}/requeue:
     post:
       summary: Return skipped ticket to waiting queue
-      responses: { '200': { description: Ticket requeued } }
+      responses: { '200': { description: Ticket requeued with its existing queue time and priority } }
   /api/v1/counter/tickets/{id}/transfer:
     post:
       summary: Transfer ticket to another active branch service

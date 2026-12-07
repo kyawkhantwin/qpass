@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"qpass/internal/platform/observability"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -376,14 +377,13 @@ func (s Service) operateCounterTicket(
 			servedBy = &actor.Subject
 		}
 		updated, err = tx.TransitionTicket(ctx, TransitionTicketParams{
-			BranchID:       branchID,
-			TicketID:       ticketID,
-			NextStatus:     nextStatus,
-			Action:         action,
-			CounterID:      counterRef,
-			ServedBy:       servedBy,
-			ClearCounter:   clearCounter,
-			ResetQueueTime: clearCounter,
+			BranchID:     branchID,
+			TicketID:     ticketID,
+			NextStatus:   nextStatus,
+			Action:       action,
+			CounterID:    counterRef,
+			ServedBy:     servedBy,
+			ClearCounter: clearCounter,
 		})
 		if err != nil {
 			return err
@@ -643,7 +643,17 @@ func (s Service) GetKioskTicket(ctx context.Context, actor identity.Principal, r
 	return ticket, nil
 }
 
-func (s Service) CounterQueue(ctx context.Context, actor identity.Principal, limit, offset int) ([]domain.Ticket, int, error) {
+func (s Service) CounterQueue(ctx context.Context, actor identity.Principal, status, ticketNumber string, limit, offset int) ([]domain.Ticket, int, error) {
+	if status == "" {
+		status = string(domain.StatusWaiting)
+	}
+	if status != string(domain.StatusWaiting) && status != string(domain.StatusSkipped) {
+		return nil, 0, apperror.Validation("Queue status must be WAITING or SKIPPED.")
+	}
+	ticketNumber = strings.ToUpper(strings.TrimSpace(ticketNumber))
+	if len(ticketNumber) > 20 {
+		return nil, 0, apperror.Validation("The ticket number is too long.")
+	}
 	branchID, err := resolveBranch(actor, "")
 	if err != nil {
 		return nil, 0, err
@@ -656,7 +666,7 @@ func (s Service) CounterQueue(ctx context.Context, actor identity.Principal, lim
 	if err != nil {
 		return nil, 0, apperror.Conflict("INVALID_BRANCH_TIMEZONE", "Branch timezone configuration is invalid.")
 	}
-	return s.Repo.CounterQueue(ctx, branchID, actor.Subject, bDate, limit, offset)
+	return s.Repo.CounterQueue(ctx, branchID, actor.Subject, bDate, domain.TicketStatus(status), ticketNumber, limit, offset)
 }
 
 func (s Service) CounterCurrentTicket(ctx context.Context, actor identity.Principal) (*domain.Ticket, error) {

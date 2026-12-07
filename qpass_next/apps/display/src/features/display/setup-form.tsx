@@ -8,7 +8,7 @@ import { Button } from "@qms/ui/components/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@qms/ui/components/card"
 import { Input } from "@qms/ui/components/input"
 
-export function SetupForm() {
+export function SetupForm({ destination }: { destination: "/" | "/queue" }) {
   const form = useForm({ resolver: zodResolver(displaySetupSchema), defaultValues: { code: "" } })
   const mutation = useMutation({ mutationFn: activateDisplay, gcTime: 0 })
   return (
@@ -27,7 +27,7 @@ export function SetupForm() {
             onSubmit={form.handleSubmit(async (value) => {
               try {
                 await mutation.mutateAsync(value)
-                window.location.replace("/")
+                window.location.replace(destination)
               } catch (error) {
                 form.setError("root", { message: error instanceof Error ? error.message : "Setup failed." })
               } finally {

@@ -66,11 +66,11 @@ func TestNextStatus(t *testing.T) {
 }
 
 func TestFormatTicketNumberAndBusinessDate(t *testing.T) {
-	if got := FormatTicketNumber("A", 1); got != "A001" {
-		t.Fatalf("FormatTicketNumber = %s, want A001", got)
+	if got := FormatTicketNumber("T", 1); got != "T-0001" {
+		t.Fatalf("FormatTicketNumber = %s, want T-0001", got)
 	}
-	if got := FormatTicketNumber("VIP", 1042); got != "VIP1042" {
-		t.Fatalf("FormatTicketNumber = %s, want VIP1042", got)
+	if got := FormatTicketNumber("VIP", 1042); got != "VIP-1042" {
+		t.Fatalf("FormatTicketNumber = %s, want VIP-1042", got)
 	}
 	// 2026-12-03 18:00 UTC is 2026-12-04 00:30 in Asia/Yangon (+06:30).
 	now := time.Date(2026, 12, 3, 18, 0, 0, 0, time.UTC)

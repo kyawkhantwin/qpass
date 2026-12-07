@@ -47,7 +47,7 @@ func (r Repository) CounterCurrentTicket(ctx context.Context, branchID, userID s
 	return &ticket, nil
 }
 
-func (r Repository) CounterQueue(ctx context.Context, branchID, userID, businessDate string, limit, offset int) ([]domain.Ticket, int, error) {
+func (r Repository) CounterQueue(ctx context.Context, branchID, userID, businessDate string, status domain.TicketStatus, ticketNumber string, limit, offset int) ([]domain.Ticket, int, error) {
 	var total int
 	items := make([]domain.Ticket, 0)
 	err := database.WithTransaction(ctx, r.DB, r.Logger, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
@@ -62,11 +62,12 @@ func (r Repository) CounterQueue(ctx context.Context, branchID, userID, business
 		if err := tx.QueryRow(ctx, `
 			SELECT count(*)
 			FROM queue_tickets qt
-			WHERE qt.branch_id = $1 AND qt.business_date = $2::date AND qt.status = 'WAITING'
+			WHERE qt.branch_id = $1 AND qt.business_date = $2::date AND qt.status = $4::ticket_status
+				AND ($5 = '' OR qt.ticket_number = $5)
 				AND EXISTS (
 					SELECT 1 FROM counter_services cs
 					WHERE cs.branch_id = qt.branch_id AND cs.counter_id = $3 AND cs.service_id = qt.service_id
-				)`, branchID, businessDate, counterID).Scan(&total); err != nil {
+				)`, branchID, businessDate, counterID, string(status), ticketNumber).Scan(&total); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `
@@ -74,13 +75,15 @@ func (r Repository) CounterQueue(ctx context.Context, branchID, userID, business
 			FROM queue_tickets qt
 			JOIN services s ON s.branch_id = qt.branch_id AND s.id = qt.service_id
 			LEFT JOIN counters c ON c.branch_id = qt.branch_id AND c.id = qt.counter_id
-			WHERE qt.branch_id = $1 AND qt.business_date = $2::date AND qt.status = 'WAITING'
+			WHERE qt.branch_id = $1 AND qt.business_date = $2::date AND qt.status = $4::ticket_status
+				AND ($5 = '' OR qt.ticket_number = $5)
 				AND EXISTS (
 					SELECT 1 FROM counter_services cs
 					WHERE cs.branch_id = qt.branch_id AND cs.counter_id = $3 AND cs.service_id = qt.service_id
 				)
-			ORDER BY qt.priority DESC, qt.queued_at ASC, qt.id ASC
-			LIMIT $4 OFFSET $5`, branchID, businessDate, counterID, limit, offset)
+			ORDER BY CASE WHEN $4::ticket_status = 'SKIPPED' THEN qt.updated_at END DESC NULLS LAST,
+				qt.priority DESC, qt.queued_at ASC, qt.id ASC
+			LIMIT $6 OFFSET $7`, branchID, businessDate, counterID, string(status), ticketNumber, limit, offset)
 		if err != nil {
 			return err
 		}

@@ -50,13 +50,17 @@ export function Button({
       aria-busy={loading || undefined}
       className={cn(buttonVariants({ variant, size }), className)}
     >
-      {loading && (
-        <LoaderCircle
-          className="size-4 shrink-0 animate-spin motion-reduce:animate-none"
-          aria-hidden="true"
-        />
+      {asChild ? children : (
+        <>
+          {loading && (
+            <LoaderCircle
+              className="size-4 shrink-0 animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+          )}
+          {children}
+        </>
       )}
-      {children}
     </Component>
   )
 }

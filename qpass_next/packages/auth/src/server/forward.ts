@@ -69,7 +69,10 @@ const rules: Record<Application, Rule[]> = {
   ],
   cashier: [
     { method: "GET", path: /^\/counter\/me$/, response: apiSuccessSchema(counterSchema) },
-    { method: "GET", path: /^\/counter\/queue$/, query: pagination, response: paginatedResponseSchema(ticketSchema) },
+    { method: "GET", path: /^\/counter\/queue$/, query: pagination.extend({
+      status: z.enum(["WAITING", "SKIPPED"]).optional(),
+      ticket_number: z.string().trim().min(1).max(20).optional(),
+    }), response: paginatedResponseSchema(ticketSchema) },
     { method: "GET", path: /^\/counter\/services$/, upstreamPath: "/kiosk/services", query: pagination, response: paginatedResponseSchema(serviceSchema) },
     { method: "GET", path: /^\/counter\/current-ticket$/, response: apiSuccessSchema(currentTicketSchema) },
     { method: "POST", path: /^\/counter\/(open|close|pause|resume)$/, body: empty, response: apiSuccessSchema(counterSchema) },

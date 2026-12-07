@@ -234,7 +234,8 @@ func (h *Handler) CounterQueue(w http.ResponseWriter, r *http.Request) {
 		httpapi.Error(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required.")
 		return
 	}
-	rows, total, err := h.service.CounterQueue(r.Context(), actor, size, (page-1)*size)
+	query := r.URL.Query()
+	rows, total, err := h.service.CounterQueue(r.Context(), actor, query.Get("status"), query.Get("ticket_number"), size, (page-1)*size)
 	if err != nil {
 		httpapi.WriteAppError(w, r, h.logger, err)
 		return

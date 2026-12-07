@@ -1,7 +1,8 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
-import Image from "next/image"
+import { useEffect, useRef, useState, type CSSProperties } from "react"
+import { QueueCarousel } from "./queue-carousel"
+import { DisplaySettings, useDisplayOptions, type DisplayOptions } from "./display-settings"
 import { DisplayClock } from "./display-clock"
 import { createAnnouncementQueue, createChime, ticketAnnouncement } from "./announcement-queue"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -22,18 +23,21 @@ export function DisplayScreen({
   branchId,
   csrf,
   endpoint,
+  view,
 }: {
   branchId: string
   csrf: string
   endpoint: string
+  view: "queue" | "service"
 }) {
+  const [displayOptions, saveDisplayOptions] = useDisplayOptions(branchId, view)
   const client = useQueryClient()
   const chime = useRef<ReturnType<typeof createChime> | null>(null)
   const announcements = useRef<ReturnType<typeof createAnnouncementQueue> | null>(null)
   const soundCheck = useRef<HTMLAudioElement | null>(null)
   const [controlError, setControlError] = useState<string>()
   const [controlsVisible, setControlsVisible] = useState(true)
-  const [latestCall, setLatestCall] = useState<{ number: string; revision: number; highlighted: boolean }>()
+  const [latestCall, setLatestCall] = useState<{ number: string; highlighted: boolean }>()
   const muted = usePreferences((state) => state.muted)
   const toggle = usePreferences((state) => state.toggle)
   const connectionStatus = useRealtimeStatus((state) => state.status)
@@ -108,8 +112,8 @@ export function DisplayScreen({
       },
       onEvent(event) {
         reconcile()
-        if (event.type !== "queue.ticket.called" && event.type !== "queue.ticket.recalled") return
-        setLatestCall({ number: event.data.ticket_number, revision: Date.now(), highlighted: true })
+        if (view === "queue" || (event.type !== "queue.ticket.called" && event.type !== "queue.ticket.recalled")) return
+        setLatestCall({ number: event.data.ticket_number, highlighted: true })
         clearTimeout(highlight)
         highlight = setTimeout(() => setLatestCall((call) => call && { ...call, highlighted: false }), 10_000)
         const counter = event.data.counter_code || event.data.counter_name
@@ -124,13 +128,12 @@ export function DisplayScreen({
       clearTimeout(highlight)
       announcements.current?.clear()
     }
-  }, [branchId, client, csrf, endpoint, expired])
+  }, [branchId, client, csrf, endpoint, expired, view])
 
   const state = expired ? undefined : query.data?.data
   const active = state?.active_calls ?? []
   const called = active.filter((ticket) => ticket.status === "CALLED")
   const serving = active.filter((ticket) => ticket.status === "SERVING")
-  const surge = called.length > 12
   const orderedCalls = latestCall?.number
     ? [...called].sort(
         (a, b) =>
@@ -138,95 +141,7 @@ export function DisplayScreen({
       )
     : called
   return (
-    <main className="flex min-h-svh flex-col gap-3 px-4 py-4 landscape:md:h-dvh landscape:md:overflow-hidden landscape:md:px-[clamp(24px,2vw,32px)] landscape:md:py-6">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
-        <div className="min-w-0">
-          <h1 className="truncate text-[clamp(1.25rem,2vw,2.25rem)] font-semibold">
-            {state?.branch.name ?? "Queue Display"}
-          </h1>
-        </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {muted && <span className="flex items-center gap-1.5 text-sm font-medium text-warning"><VolumeX aria-hidden="true" className="size-4" /> Sound off</span>}
-          <div
-            className={`flex flex-wrap gap-2 transition-opacity duration-200 motion-reduce:transition-none ${controlsVisible ? "opacity-100" : "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100"}`}
-          >
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-11"
-              aria-label={muted ? "Enable sound" : "Mute sound"}
-              title={muted ? "Enable sound" : "Mute sound"}
-              aria-pressed={!muted}
-              onClick={async () => {
-                setControlError(undefined)
-                if (!muted) {
-                  toggle()
-                  announcements.current?.clear()
-                  return
-                }
-                try {
-                  const unlock = chime.current?.unlock()
-                  if (usePreferences.getState().muted) toggle()
-                  announcements.current?.enqueue("Sound is on.")
-                  await unlock
-                } catch {
-                  setControlError("Sound could not be enabled on this display.")
-                }
-              }}
-            >
-              {muted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-11"
-              disabled={muted}
-              aria-label="Test sound"
-              title={muted ? "Enable sound to run a test" : "Test sound"}
-              onClick={async () => {
-                setControlError(undefined)
-                const audio = (soundCheck.current ??= new Audio("/sound-check.wav"))
-                audio.currentTime = 0
-                try {
-                  await audio.play()
-                } catch {
-                  setControlError("Audio playback was blocked. Unmute this browser tab and check the TV output.")
-                }
-              }}
-            >
-              <AudioLines aria-hidden="true" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-11"
-              aria-label="Toggle fullscreen"
-              title="Toggle fullscreen"
-              onClick={async () => {
-                setControlError(undefined)
-                try {
-                  if (document.fullscreenElement) await document.exitFullscreen()
-                  else await document.documentElement.requestFullscreen()
-                } catch {
-                  setControlError("Fullscreen is unavailable on this display.")
-                }
-              }}
-            >
-              <Maximize aria-hidden="true" />
-            </Button>
-            <ThemeToggle />
-          </div>
-          <div className="ml-auto flex shrink-0 items-center gap-1.5">
-            <span
-              role="status"
-              aria-label={connected ? "Live updates connected" : "Live updates disconnected"}
-              title={connected ? "Live updates connected" : "Live updates disconnected"}
-              className={`size-2.5 shrink-0 rounded-full ${connected ? "bg-success" : "bg-destructive"}`}
-            />
-            {state && <DisplayClock timeZone={state.branch.timezone} />}
-          </div>
-        </div>
-      </header>
+    <main data-view={view} style={{ "--qpass-ticket-scale": displayOptions.fontPercent / 100 } as CSSProperties} className="qpass-tv-screen flex min-h-svh flex-col gap-3 px-4 py-4 landscape:md:h-dvh landscape:md:overflow-hidden landscape:md:px-[clamp(24px,2vw,32px)] landscape:md:py-6">
       {query.isError && !expired && (
         <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted p-4"
@@ -244,23 +159,17 @@ export function DisplayScreen({
           )}
         </div>
       )}
-      {state ? (
-        <div
-          className={`grid min-h-0 flex-1 gap-3 ${surge ? "landscape:md:grid-cols-[minmax(0,76fr)_minmax(0,24fr)]" : "landscape:md:grid-cols-[minmax(0,68fr)_minmax(0,32fr)]"}`}
-        >
-          <div
-            className={`grid min-w-0 gap-3 ${surge ? "landscape:md:grid-rows-[minmax(0,67fr)_minmax(0,33fr)]" : "landscape:md:grid-rows-[minmax(0,55fr)_minmax(0,45fr)]"}`}
-          >
-            <ActiveStage
-              key={latestCall?.revision ?? 0}
-              title="Now calling"
-              tickets={orderedCalls}
-              calling
-              highlighted={latestCall?.highlighted ? latestCall.number : undefined}
-            />
-            <ActiveStage title="Now serving" tickets={serving} compact={surge} />
-          </div>
-          <WaitingRail tickets={state.waiting_tickets} total={state.total_waiting} surge={surge} />
+      {state ? view === "queue" ? (
+        <WaitingRail tickets={state.waiting_tickets} total={state.total_waiting} columns={displayOptions.columns} limit={displayOptions.waitingLimit} />
+      ) : (
+        <div className="qpass-tv-active grid min-h-0 min-w-0 flex-1 gap-3 landscape:md:grid-rows-2">
+          <ActiveStage
+            tickets={orderedCalls}
+            options={displayOptions}
+            calling
+            highlighted={latestCall?.highlighted ? latestCall.number : undefined}
+          />
+          <ActiveStage tickets={serving} options={displayOptions} />
         </div>
       ) : (
         <section className="grid flex-1 place-content-center text-center">
@@ -272,24 +181,105 @@ export function DisplayScreen({
                 : "Loading queue display…"}
           </h2>
           {expired && (
-            <a className="mt-3 underline" href="/setup">
+            <a className="mt-3 underline" href={view === "queue" ? "/setup?view=queue" : "/setup"}>
               Open display setup
             </a>
           )}
         </section>
       )}
-      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border pt-2 text-sm text-muted-foreground">
-        <p>
-          {called.length > 0
-            ? "Please proceed to your assigned counter."
-            : state && state.total_waiting === 0 && serving.length === 0
-              ? `Welcome to ${state.branch.name}. Please take a ticket at the kiosk.`
-              : "Please keep your ticket ready."}
-        </p>
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-1 text-xs text-muted-foreground">
+        <p>When called, please proceed to your counter.</p>
         <p lang="my" className="leading-relaxed">
-          {called.length > 0 ? "မိမိနံပါတ်ခေါ်လျှင် သတ်မှတ်ထားသော ကောင်တာသို့ သွားပါ။" : "တန်းစီလက်မှတ်ကို အသင့်ကိုင်ထားပေးပါ။"}
+          နံပါတ်ခေါ်ဆိုပါက သတ်မှတ်ကောင်တာသို့ ကြွရောက်ပေးပါ။
         </p>
-        {controlError && <p role="alert">{controlError}</p>}
+        <div className="ml-auto flex min-w-0 flex-wrap items-center gap-1.5">
+          <div
+            className={`flex flex-wrap items-center gap-0.5 transition-opacity [&_button]:size-7 [&_button]:min-h-0 [&_button_svg]:size-3.5 duration-200 motion-reduce:transition-none ${controlsVisible ? "opacity-100" : "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100"}`}
+          >
+            <Button asChild variant="ghost" size="sm" className="h-7 min-h-0 px-2">
+              <a href={view === "queue" ? "/" : "/queue"}>
+                {view === "queue" ? "Calling and serving" : "Waiting queue"}
+              </a>
+            </Button>
+            {view === "service" && (
+              <>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={muted ? "Enable sound" : "Mute sound"}
+                  title={muted ? "Enable sound" : "Mute sound"}
+                  aria-pressed={!muted}
+                  onClick={async () => {
+                    setControlError(undefined)
+                    if (!muted) {
+                      toggle()
+                      announcements.current?.clear()
+                      return
+                    }
+                    try {
+                      const unlock = chime.current?.unlock()
+                      if (usePreferences.getState().muted) toggle()
+                      announcements.current?.enqueue("Sound is on.")
+                      await unlock
+                    } catch {
+                      setControlError("Sound could not be enabled on this display.")
+                    }
+                  }}
+                >
+                  {muted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  disabled={muted}
+                  aria-label="Test sound"
+                  title={muted ? "Enable sound to run a test" : "Test sound"}
+                  onClick={async () => {
+                    setControlError(undefined)
+                    const audio = (soundCheck.current ??= new Audio("/sound-check.wav"))
+                    audio.currentTime = 0
+                    try {
+                      await audio.play()
+                    } catch {
+                      setControlError("Audio playback was blocked. Unmute this browser tab and check the TV output.")
+                    }
+                  }}
+                >
+                  <AudioLines aria-hidden="true" />
+                </Button>
+              </>
+            )}
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Toggle fullscreen"
+              title="Toggle fullscreen"
+              onClick={async () => {
+                setControlError(undefined)
+                try {
+                  if (document.fullscreenElement) await document.exitFullscreen()
+                  else await document.documentElement.requestFullscreen()
+                } catch {
+                  setControlError("Fullscreen is unavailable on this display.")
+                }
+              }}
+            >
+              <Maximize aria-hidden="true" />
+            </Button>
+            <ThemeToggle />
+          </div>
+          <DisplaySettings options={displayOptions} save={saveDisplayOptions} view={view} />
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <span
+              role="status"
+              aria-label={connected ? "Live updates connected" : "Live updates disconnected"}
+              title={connected ? "Live updates connected" : "Live updates disconnected"}
+              className={`size-2 shrink-0 rounded-full ${connected ? "bg-success" : "bg-destructive"}`}
+            />
+            {state && <DisplayClock timeZone={state.branch.timezone} />}
+          </div>
+        </div>
+        {controlError && <p role="alert" className="w-full">{controlError}</p>}
       </footer>
     </main>
   )
@@ -299,36 +289,76 @@ type DisplayState = Awaited<ReturnType<typeof displayState>>["data"]
 type ActiveTicket = DisplayState["active_calls"][number]
 type WaitingTicket = DisplayState["waiting_tickets"][number]
 
+function HeaderMarquee({ english, myanmar }: { english: string; myanmar: string }) {
+  return (
+    <span className="min-w-0 flex-1 overflow-hidden">
+      <span className="qpass-marquee-track">
+        <span className="qpass-marquee-copy">
+          <span lang="my">{myanmar}</span>
+          <span lang="en">{english}</span>
+        </span>
+        <span className="qpass-marquee-copy qpass-marquee-repeat" aria-hidden="true">
+          <span lang="my">{myanmar}</span>
+          <span lang="en">{english}</span>
+        </span>
+      </span>
+    </span>
+  )
+}
+
 function ActiveStage({
-  title,
   tickets,
+  options,
   calling = false,
-  compact = false,
   highlighted,
 }: {
-  title: string
   tickets: ActiveTicket[]
+  options: DisplayOptions
   calling?: boolean
-  compact?: boolean
   highlighted?: string
 }) {
-  const [page, setPage] = useState(0)
-  const pageSize = calling ? 12 : compact ? 8 : 12
-  const pages = Math.max(1, Math.ceil(tickets.length / pageSize))
-  const currentPage = page % pages
+  const hasTickets = tickets.length > 0
   const spotlight = calling && tickets.length === 1
-  useEffect(() => {
-    if (pages <= 1) return
-    const timer = setTimeout(
-      () => setPage((value) => (value + 1) % pages),
-      calling ? (highlighted ? 10_000 : 5500) : 7000,
-    )
-    return () => clearTimeout(timer)
-  }, [calling, highlighted, page, pages])
+  const renderTicket = (ticket: ActiveTicket) => (
+    <li
+      key={ticket.id}
+      className={
+        ticket.ticket_number === highlighted
+          ? "flex min-w-0 items-center justify-between gap-2 rounded-lg border border-primary bg-primary text-primary-foreground ring-2 ring-inset ring-primary-foreground/50 px-2 py-1"
+          : calling
+            ? "flex min-w-0 items-center justify-between gap-2 rounded-lg border border-primary bg-primary text-primary-foreground px-2 py-1"
+            : "flex min-w-0 items-center justify-between gap-2 rounded-lg border-b border-border px-2 py-1"
+      }
+    >
+      <strong
+        className={
+          spotlight
+            ? "pl-3 qpass-ticket-spotlight leading-none tracking-tight tabular-nums"
+            : calling
+            ? "qpass-ticket-calling leading-tight tabular-nums"
+            : "qpass-ticket-serving leading-tight tabular-nums"
+        }
+      >
+        {ticket.ticket_number}
+      </strong>
+      <span
+        className={`min-w-[3ch] max-w-[40%] shrink-0 rounded-md px-2 text-center font-semibold leading-tight tabular-nums ${calling ? "bg-primary-foreground/15" : "bg-muted"} ${spotlight ? "mr-3 text-[clamp(1.25rem,2.5vw,4rem)]" : "text-[clamp(1rem,1.35vw,2.5rem)]"}`}
+        title={ticket.counter_name ?? ticket.counter_code}
+      >
+        <span className="block text-xs font-medium">Counter</span>
+        <span className="block truncate">{ticket.counter_code || ticket.counter_name || "—"}</span>
+      </span>
+    </li>
+  )
   return (
-    <section className="flex min-h-0 min-w-0 flex-col rounded-xl border border-border bg-card p-3">
-      <h2 className="flex items-center gap-3 text-[clamp(1.25rem,1.7vw,2.75rem)] font-semibold tracking-tight">
-        {title}
+    <section className="qpass-tv-stage flex min-h-0 min-w-0 flex-col overflow-x-clip rounded-xl border border-border bg-card p-3">
+      <h2
+        className={`flex min-w-0 items-center gap-3 rounded-md px-3 text-[clamp(1.25rem,1.7vw,2.75rem)] font-semibold tracking-tight ${calling ? "bg-warning/10 text-warning" : "bg-success/10 text-success"}`}
+      >
+        <HeaderMarquee
+          myanmar={calling ? "ယခု ခေါ်ဆိုနေပါသည်" : "ယခု ဝန်ဆောင်မှုပေးနေပါသည်"}
+          english={calling ? "Now calling" : "Now serving"}
+        />
         <span
           className={
             calling
@@ -338,102 +368,71 @@ function ActiveStage({
         >
           {tickets.length}
         </span>
-        {pages > 1 && (
-          <span className="ml-auto text-sm font-normal text-muted-foreground">
-            Page {currentPage + 1} / {pages}
-          </span>
-        )}
       </h2>
-      {tickets.length ? (
-        <ul
-          key={currentPage}
-          className={`qpass-page mt-2 grid gap-2 ${spotlight ? "min-h-0 flex-1 grid-cols-1" : compact ? "sm:grid-cols-2 landscape:md:grid-cols-4" : "sm:grid-cols-2 landscape:md:grid-cols-3"}`}
-        >
-          {tickets.slice(currentPage * pageSize, (currentPage + 1) * pageSize).map((ticket) => (
-            <li
-              key={ticket.id}
-              className={
-                ticket.ticket_number === highlighted
-                  ? "flex min-w-0 items-center justify-between gap-2 rounded-lg border border-primary bg-primary text-primary-foreground ring-2 ring-inset ring-primary-foreground/50 px-2 py-1"
-                  : calling
-                    ? "flex min-w-0 items-center justify-between gap-2 rounded-lg border border-primary bg-primary text-primary-foreground px-2 py-1"
-                    : "flex min-w-0 items-center justify-between gap-2 rounded-lg border-b border-border px-2 py-1"
-              }
-            >
-              <strong
-                className={
-                  spotlight
-                    ? "pl-3 text-[clamp(2.5rem,5.5vw,8rem)] leading-none tracking-tight tabular-nums"
-                    : calling
-                    ? "text-[clamp(1.5rem,2.2vw,4rem)] leading-tight tabular-nums"
-                    : "text-[clamp(1.375rem,1.75vw,3.5rem)] leading-tight tabular-nums"
-                }
-              >
-                {ticket.ticket_number}
-                {ticket.ticket_number === highlighted && <span className="block text-xs font-semibold">Just called</span>}
-              </strong>
-              <span
-                className={`min-w-0 rounded-md px-2 text-right font-semibold leading-tight tabular-nums ${calling ? "bg-primary-foreground/10" : "bg-muted"} ${spotlight ? "mr-3 text-[clamp(1.25rem,2.5vw,4rem)]" : "text-[clamp(1rem,1.35vw,2.5rem)]"}`}
-                title={ticket.counter_name ?? ticket.counter_code}
-              >
-                <span className="block text-xs font-medium">Counter</span>
-                <span className="block truncate">{ticket.counter_code || ticket.counter_name || "—"}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
+      {spotlight ? (
+        <ul className="mt-2 grid min-h-0 flex-1 grid-cols-1">{tickets.map(renderTicket)}</ul>
+      ) : hasTickets ? (
+        <QueueCarousel items={tickets} itemKey={(ticket) => ticket.id} renderItem={renderTicket}
+          interval={(calling ? options.callingSeconds : options.servingSeconds) * 1000}
+          maxColumns={options.columns} fontScale={options.fontPercent / 100}
+          heightScale={Math.max(options.cardHeightPercent, options.fontPercent) / 100} />
       ) : (
-        <p className="mt-3 rounded-lg bg-muted/40 px-3 py-2 text-muted-foreground">
-          {calling ? "No tickets being called" : "No tickets in service"}
+        <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 rounded-lg bg-muted/40 px-3 py-2 text-muted-foreground">
+          <span lang="my">{calling ? "ခေါ်ဆိုနေသော လက်မှတ် မရှိပါ" : "ဝန်ဆောင်မှုပေးနေသော လက်မှတ် မရှိပါ"}</span>
+          <span>{calling ? "No tickets being called" : "No tickets in service"}</span>
         </p>
       )}
     </section>
   )
 }
 
-function WaitingRail({ tickets, total, surge }: { tickets: WaitingTicket[]; total: number; surge: boolean }) {
-  const visible = tickets.slice(0, surge ? 8 : 10)
-  const large = total > visible.length
+function WaitingRail({ tickets, total, columns, limit }: { tickets: WaitingTicket[]; total: number; columns: number; limit: number }) {
+  const visible = tickets.slice(0, limit)
   const ranges = new Map<string, string[]>()
-  if (large) {
-    for (const { ticket_number } of tickets.slice(visible.length)) {
-      const prefix = ticket_number.replace(/\d+$/, "")
-      const numbers = ranges.get(prefix) ?? []
-      numbers.push(ticket_number)
-      ranges.set(prefix, numbers)
-    }
+  for (const { ticket_number } of tickets.slice(visible.length)) {
+    const prefix = ticket_number.replace(/\d+$/, "")
+    const numbers = ranges.get(prefix) ?? []
+    numbers.push(ticket_number)
+    ranges.set(prefix, numbers)
   }
   const spans = [...ranges.values()].slice(0, 3).map((numbers) => {
     const sorted = [...numbers].sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
     return sorted.length === 1 ? sorted[0] : sorted[0] + "–" + sorted.at(-1)
   })
   return (
-    <section className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
-        <h2 className="flex items-center gap-2 text-[clamp(1.25rem,1.7vw,2.75rem)] font-semibold tracking-tight">
-          Waiting queue <span className="rounded-md bg-muted px-2 tabular-nums">{total}</span>
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col rounded-xl border border-border bg-card p-3">
+      <div className="flex shrink-0 items-center gap-2 border-b border-border pb-2">
+        <h2 className="flex min-w-0 flex-1 items-center gap-3 rounded-md bg-primary/10 px-3 text-[clamp(1.25rem,1.7vw,2.75rem)] font-semibold tracking-tight text-primary">
+          <HeaderMarquee myanmar="စောင့်ဆိုင်းနေသော တန်းစီစာရင်း" english="Waiting queue" />
+          <span className="rounded-md bg-primary/15 px-2 tabular-nums">{total}</span>
         </h2>
-        <span className="relative h-8 w-20 shrink-0 rounded bg-white">
-          <Image src="/shwe-bank-logo.png" alt="Shwe Bank" fill sizes="80px" className="object-contain p-1" />
-        </span>
       </div>
-      {visible.length > 0 && <p className="mt-2 font-medium text-muted-foreground">Up next</p>}
       {visible.length > 0 && (
-        <ul className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1">
-          {visible.map((ticket) => (
-            <li
-              key={ticket.ticket_number}
-              className="border-b border-border px-1 py-1 text-center text-[clamp(24px,2.1vw,72px)] leading-tight font-semibold tabular-nums"
-            >
-              {ticket.ticket_number}
-            </li>
-          ))}
-        </ul>
+        <div className="min-h-0 overflow-y-auto">
+          <p className="mt-2 flex flex-wrap gap-x-2 font-medium text-muted-foreground">
+            <span>Up next</span><span lang="my">ဆက်လက်ခေါ်ဆိုမည့် နံပါတ်များ</span>
+          </p>
+          <ul className="qpass-waiting-grid mt-2 grid gap-x-3 gap-y-1" style={{ "--queue-columns": columns } as CSSProperties}>
+            {visible.map((ticket) => (
+              <li key={ticket.ticket_number} className="qpass-ticket-waiting border-b border-border px-1 py-1 text-center leading-tight font-semibold tabular-nums">
+                {ticket.ticket_number}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
-      {total === 0 && <p className="mt-2 text-muted-foreground">No tickets waiting</p>}
+      {total === 0 && (
+        <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
+          <span lang="my">စောင့်ဆိုင်းနေသော လက်မှတ် မရှိပါ။</span>
+          <span>No tickets waiting</span>
+        </p>
+      )}
       {total > visible.length && (
-        <div className="mt-auto pt-3">
-          <p className="border-t border-border pt-2 font-semibold">+{total - visible.length} more waiting</p>
+        <div className="mt-auto shrink-0 pt-3">
+          <p className="flex flex-wrap gap-x-3 border-t border-border pt-2 font-semibold">
+            <span>+{total - visible.length} more waiting</span>
+            <span lang="my">နောက်ထပ် {total - visible.length} ဦး စောင့်ဆိုင်းနေပါသည်။</span>
+          </p>
           {spans.length > 0 && (
             <p className="text-sm text-muted-foreground">
               Number span{ranges.size > 1 ? "s" : ""}: {spans.join(" · ")}

@@ -35,7 +35,7 @@ type Ticket struct {
 }
 
 func FormatTicketNumber(prefix string, seq int) string {
-	return fmt.Sprintf("%s%03d", prefix, seq)
+	return fmt.Sprintf("%s-%04d", prefix, seq)
 }
 
 func BusinessDate(now time.Time, timezone string) (string, error) {

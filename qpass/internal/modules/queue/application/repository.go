@@ -108,7 +108,7 @@ type Repository interface {
 	GetTicket(ctx context.Context, branchID, ticketID string) (domain.Ticket, error)
 	ListTickets(ctx context.Context, filter ListFilter) ([]domain.Ticket, int, error)
 	ListTicketEvents(ctx context.Context, branchID, ticketID string, limit, offset int) ([]domain.Event, int, error)
-	CounterQueue(ctx context.Context, branchID, userID, businessDate string, limit, offset int) ([]domain.Ticket, int, error)
+	CounterQueue(ctx context.Context, branchID, userID, businessDate string, status domain.TicketStatus, ticketNumber string, limit, offset int) ([]domain.Ticket, int, error)
 	CounterCurrentTicket(ctx context.Context, branchID, userID string) (*domain.Ticket, error)
 	BranchInfo(ctx context.Context, branchID string) (BranchInfo, error)
 	DisplayState(ctx context.Context, branch BranchInfo, businessDate string) (DisplayState, error)

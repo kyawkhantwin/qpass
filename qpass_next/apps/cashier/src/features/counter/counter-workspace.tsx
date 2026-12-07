@@ -1,6 +1,7 @@
 "use client"
 
 import { ServiceTimer } from "./service-timer"
+import { SkippedTickets } from "./skipped-tickets"
 import { useEffect, useRef, useState } from "react"
 import { useForm } from "react-hook-form"
 import { createRealtimeConnection } from "@qms/realtime/client"
@@ -36,6 +37,7 @@ export function CounterWorkspace({ scope, csrf, endpoint }: { scope: string; csr
   const client = useQueryClient()
   const lock = useRef(false)
   const [transferOpen, setTransferOpen] = useState(false)
+  const [requeueBusy, setRequeueBusy] = useState(false)
   const [online, setOnline] = useState(true)
   const realtimeStatus = useRealtimeStatus((state) => state.status)
   const signOut = useSignOut(csrf)
@@ -163,6 +165,7 @@ export function CounterWorkspace({ scope, csrf, endpoint }: { scope: string; csr
         await counterApi.command(action, csrf)
       } else if (current) {
         await counterApi.ticketAction(current.id, action, csrf)
+        if (action === "skip") return `${current.ticket_number} moved to Skipped tickets.`
       } else {
         throw new Error("The active ticket changed.")
       }
@@ -182,16 +185,18 @@ export function CounterWorkspace({ scope, csrf, endpoint }: { scope: string; csr
 
   return (
     <main className="mx-auto flex min-h-svh max-w-screen-2xl flex-col gap-4 px-4 py-3 sm:px-6 md:h-svh md:min-h-0 md:overflow-hidden">
-      <header className="flex min-h-12 flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-        <div>
-          <h1 className="text-3xl font-semibold">{assignment?.name ?? "Counter workspace"}</h1>
+      <header className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h1 className="text-lg font-semibold">
+            {assignment ? (assignment.name === assignment.code ? `Counter ${assignment.code}` : assignment.name) : "Counter workspace"}
+          </h1>
           {assignment && (
-            <div className="mt-2 flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">{assignment.code}</span>
+            <>
+              {assignment.name !== assignment.code && <span className="text-sm tabular-nums text-muted-foreground">{assignment.code}</span>}
               <Badge variant={assignment.status === "OPEN" ? "default" : "secondary"}>
-                {assignment.status}
+                {assignment.status === "OPEN" ? "Open" : assignment.status === "PAUSED" ? "Paused" : "Closed"}
               </Badge>
-            </div>
+            </>
           )}
         </div>
         <div className="flex items-center gap-2">
@@ -275,7 +280,7 @@ export function CounterWorkspace({ scope, csrf, endpoint }: { scope: string; csr
                         : "default"
                     }
                     loading={mutation.isPending && mutation.variables === action}
-                    disabled={!canExecute || mutation.isPending || transfer.isPending || transferOpen}
+                    disabled={!canExecute || mutation.isPending || transfer.isPending || transferOpen || requeueBusy}
                     onClick={() => {
                       if (lock.current || !canExecute || !commands.includes(action)) return
                       lock.current = true
@@ -290,7 +295,7 @@ export function CounterWorkspace({ scope, csrf, endpoint }: { scope: string; csr
                 <div className="grid gap-2">
                   <Button
                     variant="outline"
-                    disabled={!canExecute || mutation.isPending || transfer.isPending || services.isLoading || !destinationServices.length}
+                    disabled={!canExecute || mutation.isPending || transfer.isPending || requeueBusy || services.isLoading || !destinationServices.length}
                     onClick={() => {
                       transferForm.setValue("service", destinationServices[0]?.id ?? "", {
                         shouldValidate: true,
@@ -317,18 +322,22 @@ export function CounterWorkspace({ scope, csrf, endpoint }: { scope: string; csr
               {mutation.isError && <p role="alert">{mutation.error.message}</p>}
               {mutation.isSuccess && <p role="status">{mutation.data}</p>}
             </section>
-            <section className="flex min-h-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-              <h2
-                id="waiting-queue-heading"
-                className="flex items-center justify-between gap-3 text-lg font-medium"
-              >
-                Waiting queue
-                {queue.data && (
-                  <Badge variant="secondary" className="tabular-nums">
-                    {queue.data.pagination.total}
-                  </Badge>
-                )}
-              </h2>
+            <section className="flex min-h-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5 md:overflow-y-auto">
+              {assignment && <SkippedTickets scope={scope} csrf={csrf} lock={lock} onBusy={setRequeueBusy}
+                enabled={canExecute && assignment.status === "OPEN" && !mutation.isPending && !transfer.isPending && !transferOpen} />}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2
+                  id="waiting-queue-heading"
+                  className="flex items-center justify-between gap-3 text-lg font-medium"
+                >
+                  Waiting queue
+                  {queue.data && (
+                    <Badge variant="secondary" className="tabular-nums">
+                      {queue.data.pagination.total}
+                    </Badge>
+                  )}
+                </h2>
+              </div>
               {queue.isLoading ? (
                 <p role="status">Loading queue…</p>
               ) : (

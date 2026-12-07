@@ -137,7 +137,22 @@ func TestAuthenticationPostgres(t *testing.T) {
 	login := map[string]string{"username": " Operator ", "password": password}
 	request("POST", "/api/v1/auth/login", "", map[string]string{"username": "missing", "password": password}, 401)
 	request("POST", "/api/v1/auth/login", "", map[string]string{"username": "operator", "password": password, "role": "SUPER_ADMIN"}, 400)
-	token := tokenFrom(request("POST", "/api/v1/auth/login", "", login, 200))
+	loginResponse := request("POST", "/api/v1/auth/login", "", login, 200)
+	token := tokenFrom(loginResponse)
+	var refreshPayload struct {
+		Data struct {
+			Token string `json:"refresh_token"`
+		}
+	}
+	if json.Unmarshal(loginResponse.Body.Bytes(), &refreshPayload) != nil || refreshPayload.Data.Token == "" {
+		t.Fatal("missing refresh token")
+	}
+	refresh := map[string]string{"refresh_token": refreshPayload.Data.Token}
+	renewed := tokenFrom(request("POST", "/api/v1/auth/refresh", "", refresh, 200))
+	request("GET", "/api/v1/auth/me", renewed, nil, 200)
+	request("GET", "/api/v1/auth/me", refreshPayload.Data.Token, nil, 401)
+	request("POST", "/api/v1/auth/revoke-refresh", "", refresh, 200)
+	request("POST", "/api/v1/auth/refresh", "", refresh, 401)
 	request("GET", "/api/v1/auth/me", token, nil, 200)
 	request("GET", "/api/v1/admin/branches", token, nil, 403)
 	request("POST", "/api/v1/auth/logout-all", token, nil, 200)

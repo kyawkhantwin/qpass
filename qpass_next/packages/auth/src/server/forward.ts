@@ -8,7 +8,7 @@ import { counterSchema } from "@qms/contracts/counter/counter.schema"
 import { displayStateSchema } from "@qms/contracts/display/display.schema"
 import { callNextResultSchema, currentTicketSchema, ticketSchema } from "@qms/contracts/queue/ticket.schema"
 import { failure, json, readJson, trustedOrigin, upstream, upstreamFailure } from "./http"
-import { clearSession, readSession, validCsrf, type Application } from "./session"
+import { activeAccessToken, clearSession, readSession, validCsrf, type Application } from "./session"
 
 import { serviceSchema } from "@qms/contracts/service/service.schema"
 import { userSchema } from "@qms/contracts/user/user.schema"
@@ -129,7 +129,12 @@ export function forward(application: Application) {
       }
     }
     try {
-      const response = await upstream((rule.upstreamPath ?? path) + url.search, { method: request.method, token: session.token, body, signal: request.signal })
+      const token = await activeAccessToken(application, session)
+      if (!token) {
+        await clearSession(application)
+        return failure(401, "AUTH_REQUIRED", "Sign in to continue.")
+      }
+      const response = await upstream((rule.upstreamPath ?? path) + url.search, { method: request.method, token, body, signal: request.signal })
       if (response.status === 401) await clearSession(application)
       if (!response.ok) return upstreamFailure(response)
       const data = rule.response.safeParse(await response.json().catch(() => null))

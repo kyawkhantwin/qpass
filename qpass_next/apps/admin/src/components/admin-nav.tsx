@@ -86,8 +86,6 @@ export function AdminNav({ scope, websocketUrl }: { scope: BranchScope; websocke
     {
       title: "Management",
       links: [
-        ...(scope.superAdmin ? [{ href: "/branches", label: "Branches" }] : []),
-        { href: "/services", label: "Services" },
         { href: "/counters", label: "Counters" },
         { href: "/users", label: "Users" },
         { href: "/displays", label: "Displays" },

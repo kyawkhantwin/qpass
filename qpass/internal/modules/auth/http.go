@@ -28,6 +28,8 @@ type HTTP struct {
 func Register(mux *http.ServeMux, service *Service, logger *slog.Logger, timeout time.Duration, maxBody int64) HTTP {
 	h := HTTP{service, logger, timeout, maxBody, &limiter{entries: make(map[string]limitEntry)}}
 	mux.HandleFunc("POST /api/v1/auth/login", h.login(false))
+	mux.HandleFunc("POST /api/v1/auth/refresh", h.refresh(false))
+	mux.HandleFunc("POST /api/v1/auth/revoke-refresh", h.refresh(true))
 	mux.HandleFunc("POST /api/v1/auth/device/login", h.login(true))
 	mux.HandleFunc("POST /api/v1/auth/display/pair", h.redeemDisplayCode)
 	mux.Handle("POST /api/v1/admin/displays/pairing", h.protect(true, h.createDisplayCode))
@@ -110,7 +112,17 @@ func (h HTTP) login(device bool) http.HandlerFunc {
 		httpapi.ObservePrincipal(w, p)
 		observability.Log(identity.WithPrincipal(r.Context(), p), h.logger, slog.LevelInfo,
 			"security.authentication.succeeded", "Authentication succeeded", slog.String("outcome", "SUCCESS"))
-		httpapi.Success(w, r, 200, map[string]any{"access_token": token, "token_type": "Bearer", "principal": p})
+		result := map[string]any{"access_token": token, "token_type": "Bearer", "principal": p}
+		if !device {
+			refresh, err := h.service.issueRefresh(ctx, p)
+			if err != nil {
+				h.failure(w, r, err)
+				return
+			}
+			result["refresh_token"] = refresh
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		httpapi.Success(w, r, 200, result)
 	}
 }
 

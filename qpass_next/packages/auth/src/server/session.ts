@@ -5,12 +5,15 @@ import { decodeJwt, EncryptJWT, jwtDecrypt } from "jose"
 import { cookies } from "next/headers"
 import { z } from "zod"
 import { canAccessApplication, principalSchema, type Principal } from "@qms/contracts/auth/principal.schema"
+import { backendLoginResponseSchema } from "@qms/contracts/auth/login.schema"
+import { upstream } from "./http"
 
 export type Application = "admin" | "cashier" | "display"
 
 const sessionSchema = z.object({
   principal: principalSchema,
   token: z.string().min(1),
+  refreshToken: z.string().optional(),
   csrf: z.string().regex(/^[a-f0-9]{64}$/),
 })
 
@@ -38,16 +41,17 @@ const cookieOptions = {
   path: "/",
 }
 
-export async function saveSession(application: Application, principal: Principal, token: string) {
+export async function saveSession(application: Application, principal: Principal, token: string, refreshToken?: string) {
   if (!canAccessApplication(principal, application)) throw new Error("Invalid session actor")
 
-  // The access token arrived directly from Go. Its expiration caps the local session.
-  const expiration = decodeJwt(token).exp
-  if (!expiration || expiration <= Math.floor(Date.now() / 1000)) throw new Error("Invalid access token expiration")
+  const now = Math.floor(Date.now() / 1000)
+  const accessExpiration = decodeJwt(token).exp
+  if (!accessExpiration || accessExpiration <= now) throw new Error("Invalid access token expiration")
+  const expiration = refreshToken ? now + 12 * 60 * 60 : accessExpiration
 
   const csrf = randomBytes(32).toString("hex")
   const expirationDate = new Date(expiration * 1000)
-  const value = await new EncryptJWT({ principal, token, csrf })
+  const value = await new EncryptJWT({ principal, token, csrf, refreshToken })
     .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
     .setAudience("qms:" + application)
     .setExpirationTime(expiration)
@@ -80,6 +84,28 @@ export async function readSession(application: Application) {
 export async function clearSession(application: Application) {
   const jar = await cookies()
   jar.set(cookieName(application), "", { ...cookieOptions, maxAge: 0 })
+}
+
+export async function activeAccessToken(application: Application, session: NonNullable<Awaited<ReturnType<typeof readSession>>>) {
+  if ((decodeJwt(session.token).exp ?? 0) > Math.floor(Date.now() / 1000) + 5) return session.token
+  if (!session.refreshToken) return (decodeJwt(session.token).exp ?? 0) > Date.now() / 1000 ? session.token : null
+  const response = await upstream("/auth/refresh", { method: "POST", body: { refresh_token: session.refreshToken } })
+  if (response.status === 401) return null
+  if (!response.ok) throw new Error("Session refresh unavailable")
+  const { data } = backendLoginResponseSchema.parse(await response.json())
+  if (!canAccessApplication(data.principal, application) || data.principal.id !== session.principal.id) return null
+  // Cache the renewed access token without extending the login or changing its CSRF token.
+  const jar = await cookies()
+  const current = jar.get(cookieName(application))?.value
+  if (!current) return null
+  const key = encryptionKey()
+  const { payload } = await jwtDecrypt(current, key, { audience: "qms:" + application, requiredClaims: ["exp"] })
+  if (payload.csrf !== session.csrf || !payload.exp) return null
+  const value = await new EncryptJWT({ ...payload, principal: data.principal, token: data.access_token })
+    .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
+    .encrypt(key)
+  jar.set(cookieName(application), value, { ...cookieOptions, expires: new Date(payload.exp * 1000) })
+  return data.access_token
 }
 
 export function validCsrf(request: Request, expected: string) {

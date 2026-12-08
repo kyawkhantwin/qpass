@@ -162,7 +162,7 @@ func TestQMSEndToEndAndConcurrency(t *testing.T) {
 	}
 
 	tokens := security.Tokens{Key: bytes.Repeat([]byte{7}, 32), Issuer: "qms-test", Audience: "qms-api", Now: time.Now}
-	authSvc, err := auth.New(ctx, auth.Postgres{DB: db}, passwords, tokens, deviceFile, 15*time.Minute, time.Hour)
+	authSvc, err := auth.New(ctx, auth.Postgres{DB: db}, passwords, tokens, deviceFile, 15*time.Minute, time.Hour, 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

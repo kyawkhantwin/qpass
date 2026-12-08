@@ -1,3 +1,11 @@
 {
-  "devices": []
+  "devices": [
+    {
+      "id": "kiosk-main-01",
+      "type": "KIOSK",
+      "branch_id": "2576a0e4-0ef3-4f2d-a9a0-a522c5d2c14d",
+      "secret_hash": "$argon2id$v=19$m=19456,t=2,p=1$WTGPY01ZooDWAKtDGZVm3w$kQ7znd4ux4NVBS4iwU63tTozf71GIZqnFMlv36qEvZs",
+      "is_active": true
+    }
+  ]
 }

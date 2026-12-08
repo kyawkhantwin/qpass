@@ -15,6 +15,7 @@ export const deviceLoginSchema = z.strictObject({
 export const backendLoginResponseSchema = apiSuccessSchema(z.object({
   access_token: z.string().min(1),
   refresh_token: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional(),
+  refresh_expires_in: z.number().int().positive().optional(),
   token_type: z.literal("Bearer"),
   principal: principalSchema,
 }))

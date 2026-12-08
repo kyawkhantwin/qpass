@@ -16,7 +16,9 @@ Run `go run ./cmd/seed <username>` with a password supplied on stdin to provisio
 | Method and path | Contract |
 | --- | --- |
 | `POST /api/v1/auth/login` | Takes `username` and `password`; returns a bearer access token and principal |
-| `POST /api/v1/auth/device/login` | Takes `device_id` and `secret`; returns a branch-scoped bearer token and principal |
+| `POST /api/v1/auth/device/login` | Takes `device_id` and `secret`; returns a branch-scoped bearer token and principal. TV devices also receive `refresh_token` and `refresh_expires_in` |
+| `POST /api/v1/auth/device/refresh` | Takes `refresh_token`; returns a renewed TV access token and slides the refresh lifetime |
+| `POST /api/v1/auth/display/pair` | Redeems a one-time pairing code; returns a TV bearer token, `refresh_token` and `refresh_expires_in` |
 | `GET /api/v1/auth/me` | Returns the currently authorized principal |
 | `POST /api/v1/auth/logout-all` | Revokes the authenticated staff account's tokens |
 | `POST /api/v1/auth/change-password` | Takes `current_password` and `new_password`; changes the password and revokes existing tokens |

@@ -50,7 +50,7 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	passwords := security.NewPasswords(cfg.ArgonMemory, cfg.ArgonIterations, cfg.ArgonParallelism, cfg.ArgonConcurrency)
 	tokens := security.Tokens{Key: secret, Issuer: cfg.JWTIssuer, Audience: cfg.JWTAudience, Now: time.Now}
-	authentication, err := auth.New(startup, auth.Postgres{DB: pool}, passwords, tokens, cfg.DeviceFile, cfg.UserTTL, cfg.DeviceTTL)
+	authentication, err := auth.New(startup, auth.Postgres{DB: pool}, passwords, tokens, cfg.DeviceFile, cfg.UserTTL, cfg.DeviceTTL, cfg.DeviceRefreshTTL)
 	if err != nil {
 		return err
 	}

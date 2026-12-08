@@ -43,6 +43,7 @@ type Config struct {
 	JWTAudience               string        `env:"JWT_AUDIENCE" envDefault:"qms-api"`
 	UserTTL                   time.Duration `env:"JWT_ACCESS_TOKEN_TTL" envDefault:"15m"`
 	DeviceTTL                 time.Duration `env:"JWT_DEVICE_TOKEN_TTL" envDefault:"60m"`
+	DeviceRefreshTTL          time.Duration `env:"JWT_DEVICE_REFRESH_TTL" envDefault:"720h"`
 	DeviceFile                string        `env:"DEVICE_CREDENTIALS_FILE"`
 	MaxBodyBytes              int64         `env:"HTTP_MAX_BODY_BYTES" envDefault:"1048576"`
 	CORSOrigins               []string      `env:"CORS_ALLOWED_ORIGINS"`
@@ -132,6 +133,7 @@ func (c Config) validate() error {
 	}
 	if c.JWTIssuer == "" || c.JWTAudience == "" || c.UserTTL < time.Second || c.UserTTL > time.Hour ||
 		c.DeviceTTL < time.Second || c.DeviceTTL > 24*time.Hour ||
+		c.DeviceRefreshTTL < time.Minute || c.DeviceRefreshTTL > 365*24*time.Hour ||
 		c.MaxBodyBytes < 1 || c.MaxBodyBytes > 16<<20 {
 		return errors.New("invalid token or HTTP body limits")
 	}

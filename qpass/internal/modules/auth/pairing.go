@@ -99,6 +99,17 @@ func (h HTTP) redeemDisplayCode(w http.ResponseWriter, r *http.Request) {
 		httpapi.Error(w, r, 503, "PAIRING_UNAVAILABLE", "Display pairing unavailable.")
 		return
 	}
+	refresh, expires, err := h.service.issueDeviceRefresh(r.Context(), principal)
+	if err != nil {
+		httpapi.Error(w, r, 503, "PAIRING_UNAVAILABLE", "Display pairing unavailable.")
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	httpapi.Success(w, r, 200, map[string]any{"principal": principal, "access_token": token, "token_type": "Bearer"})
+	httpapi.Success(w, r, 200, map[string]any{
+		"principal":          principal,
+		"access_token":       token,
+		"refresh_token":      refresh,
+		"refresh_expires_in": expires,
+		"token_type":         "Bearer",
+	})
 }

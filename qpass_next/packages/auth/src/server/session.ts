@@ -41,13 +41,23 @@ const cookieOptions = {
   path: "/",
 }
 
-export async function saveSession(application: Application, principal: Principal, token: string, refreshToken?: string) {
+export async function saveSession(
+  application: Application,
+  principal: Principal,
+  token: string,
+  refreshToken?: string,
+  refreshExpiresIn?: number,
+) {
   if (!canAccessApplication(principal, application)) throw new Error("Invalid session actor")
 
   const now = Math.floor(Date.now() / 1000)
   const accessExpiration = decodeJwt(token).exp
   if (!accessExpiration || accessExpiration <= now) throw new Error("Invalid access token expiration")
-  const expiration = refreshToken ? now + 12 * 60 * 60 : accessExpiration
+  // Staff refresh tokens keep the historic 12 hour session; display devices
+  // receive their own refresh lifetime from the backend.
+  const expiration = refreshToken
+    ? Math.max(accessExpiration, now + (refreshExpiresIn ?? 12 * 60 * 60))
+    : accessExpiration
 
   const csrf = randomBytes(32).toString("hex")
   const expirationDate = new Date(expiration * 1000)
@@ -89,7 +99,10 @@ export async function clearSession(application: Application) {
 export async function activeAccessToken(application: Application, session: NonNullable<Awaited<ReturnType<typeof readSession>>>) {
   if ((decodeJwt(session.token).exp ?? 0) > Math.floor(Date.now() / 1000) + 5) return session.token
   if (!session.refreshToken) return (decodeJwt(session.token).exp ?? 0) > Date.now() / 1000 ? session.token : null
-  const response = await upstream("/auth/refresh", { method: "POST", body: { refresh_token: session.refreshToken } })
+  // Displays use a device-specific refresh endpoint and store; staff keep the
+  // existing account refresh flow.
+  const refreshPath = application === "display" ? "/auth/device/refresh" : "/auth/refresh"
+  const response = await upstream(refreshPath, { method: "POST", body: { refresh_token: session.refreshToken } })
   if (response.status === 401) return null
   if (!response.ok) throw new Error("Session refresh unavailable")
   const { data } = backendLoginResponseSchema.parse(await response.json())
@@ -101,10 +114,14 @@ export async function activeAccessToken(application: Application, session: NonNu
   const key = encryptionKey()
   const { payload } = await jwtDecrypt(current, key, { audience: "qms:" + application, requiredClaims: ["exp"] })
   if (payload.csrf !== session.csrf || !payload.exp) return null
+  const expiration = data.refresh_expires_in
+    ? Math.floor(Date.now() / 1000) + data.refresh_expires_in
+    : payload.exp
   const value = await new EncryptJWT({ ...payload, principal: data.principal, token: data.access_token })
     .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
+    .setExpirationTime(expiration)
     .encrypt(key)
-  jar.set(cookieName(application), value, { ...cookieOptions, expires: new Date(payload.exp * 1000) })
+  jar.set(cookieName(application), value, { ...cookieOptions, expires: new Date(expiration * 1000) })
   return data.access_token
 }
 

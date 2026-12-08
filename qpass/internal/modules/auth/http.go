@@ -31,6 +31,7 @@ func Register(mux *http.ServeMux, service *Service, logger *slog.Logger, timeout
 	mux.HandleFunc("POST /api/v1/auth/refresh", h.refresh(false))
 	mux.HandleFunc("POST /api/v1/auth/revoke-refresh", h.refresh(true))
 	mux.HandleFunc("POST /api/v1/auth/device/login", h.login(true))
+	mux.HandleFunc("POST /api/v1/auth/device/refresh", h.refreshDevice)
 	mux.HandleFunc("POST /api/v1/auth/display/pair", h.redeemDisplayCode)
 	mux.Handle("POST /api/v1/admin/displays/pairing", h.protect(true, h.createDisplayCode))
 	mux.Handle("GET /api/v1/auth/me", h.protect(false, func(w http.ResponseWriter, r *http.Request, p identity.Principal) {
@@ -120,6 +121,14 @@ func (h HTTP) login(device bool) http.HandlerFunc {
 				return
 			}
 			result["refresh_token"] = refresh
+		} else if p.DeviceType == identity.TV {
+			refresh, expires, err := h.service.issueDeviceRefresh(ctx, p)
+			if err != nil {
+				h.failure(w, r, err)
+				return
+			}
+			result["refresh_token"] = refresh
+			result["refresh_expires_in"] = expires
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		httpapi.Success(w, r, 200, result)

@@ -48,9 +48,10 @@ type Service struct {
 	devices            map[string]Device
 	dummy              string
 	userTTL, deviceTTL time.Duration
+	deviceRefreshTTL   time.Duration
 }
 
-func New(ctx context.Context, repo Repository, passwords *security.Passwords, tokens security.Tokens, path string, userTTL, deviceTTL time.Duration) (*Service, error) {
+func New(ctx context.Context, repo Repository, passwords *security.Passwords, tokens security.Tokens, path string, userTTL, deviceTTL, deviceRefreshTTL time.Duration) (*Service, error) {
 	devices, err := loadDevices(path)
 	if err != nil {
 		return nil, err
@@ -63,7 +64,7 @@ func New(ctx context.Context, repo Repository, passwords *security.Passwords, to
 	if err != nil {
 		return nil, err
 	}
-	return &Service{repo, passwords, tokens, devices, dummy, userTTL, deviceTTL}, nil
+	return &Service{repo, passwords, tokens, devices, dummy, userTTL, deviceTTL, deviceRefreshTTL}, nil
 }
 
 func loadDevices(path string) (map[string]Device, error) {

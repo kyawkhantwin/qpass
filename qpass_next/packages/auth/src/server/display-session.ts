@@ -32,9 +32,9 @@ export async function activateDisplay(request: Request) {
       : await upstream("/auth/display/pair", { method: "POST", body: activation.data, signal: request.signal })
     if (!response.ok) return upstreamFailure(response)
     const payload = backendLoginResponseSchema.parse(await response.json())
-    const { principal, access_token } = payload.data
+    const { principal, access_token, refresh_token, refresh_expires_in } = payload.data
     if (!canAccessApplication(principal, "display")) return failure(403, "ROLE_DENIED", "Display device credentials are required.")
-    await saveSession("display", principal, access_token)
+    await saveSession("display", principal, access_token, refresh_token, refresh_expires_in)
     return json({ success: true, data: null })
   } catch {
     return failure(503, "SETUP_UNAVAILABLE", "Display setup is temporarily unavailable.")

@@ -94,7 +94,7 @@ func TestAuthenticationPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	tokens := security.Tokens{Key: bytes.Repeat([]byte{1}, 32), Issuer: "test", Audience: "test", Now: time.Now}
-	service, err := New(ctx, Postgres{DB: db}, passwords, tokens, path, time.Minute, time.Minute)
+	service, err := New(ctx, Postgres{DB: db}, passwords, tokens, path, time.Minute, time.Minute, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,13 +160,41 @@ func TestAuthenticationPostgres(t *testing.T) {
 	newToken := tokenFrom(request("POST", "/api/v1/auth/login", "", login, 200))
 	request("POST", "/api/v1/auth/change-password", newToken, map[string]string{"current_password": password, "new_password": "new fixture password"}, 200)
 	request("GET", "/api/v1/auth/me", newToken, nil, 401)
-	tv := tokenFrom(request("POST", "/api/v1/auth/device/login", "", map[string]string{"device_id": "tv-test", "secret": password}, 200))
+	deviceLogin := request("POST", "/api/v1/auth/device/login", "", map[string]string{"device_id": "tv-test", "secret": password}, 200)
+	tv := tokenFrom(deviceLogin)
+	var deviceRefreshPayload struct {
+		Data struct {
+			Token   string `json:"refresh_token"`
+			Expires int    `json:"refresh_expires_in"`
+		}
+	}
+	if json.Unmarshal(deviceLogin.Body.Bytes(), &deviceRefreshPayload) != nil ||
+		deviceRefreshPayload.Data.Token == "" || deviceRefreshPayload.Data.Expires <= 0 {
+		t.Fatal("missing device refresh token")
+	}
+	deviceRefresh := map[string]string{"refresh_token": deviceRefreshPayload.Data.Token}
+	renewedTV := tokenFrom(request("POST", "/api/v1/auth/device/refresh", "", deviceRefresh, 200))
+	request("GET", "/api/v1/auth/me", renewedTV, nil, 200)
 	request("GET", "/api/v1/auth/me", tv, nil, 200)
 	request("POST", "/api/v1/auth/logout-all", tv, nil, 403)
+	pairCode := strings.Repeat("ab", 24)
+	if _, err := db.Exec(ctx, `INSERT INTO paired_displays(id, branch_id, name, code_hash, expires_at)
+		VALUES($1, $2, 'TV', $3, now() + interval '10 minutes')`, uuid.NewString(), branchID, pairingHash(pairCode)); err != nil {
+		t.Fatal(err)
+	}
+	pairLogin := request("POST", "/api/v1/auth/display/pair", "", map[string]string{"code": pairCode}, 200)
+	if json.Unmarshal(pairLogin.Body.Bytes(), &deviceRefreshPayload) != nil ||
+		deviceRefreshPayload.Data.Token == "" || deviceRefreshPayload.Data.Expires <= 0 {
+		t.Fatal("missing paired display refresh token")
+	}
+	pairRefresh := map[string]string{"refresh_token": deviceRefreshPayload.Data.Token}
+	request("GET", "/api/v1/auth/me", tokenFrom(request("POST", "/api/v1/auth/device/refresh", "", pairRefresh, 200)), nil, 200)
 	if _, err := db.Exec(ctx, "UPDATE branches SET is_active=false WHERE id=$1", branchID); err != nil {
 		t.Fatal(err)
 	}
 	request("GET", "/api/v1/auth/me", tv, nil, 401)
+	request("POST", "/api/v1/auth/device/refresh", "", deviceRefresh, 401)
+	request("POST", "/api/v1/auth/device/refresh", "", pairRefresh, 401)
 	request("POST", "/api/v1/auth/login", "", map[string]string{"username": "operator", "password": "bad"}, 401)
 	request("POST", "/api/v1/auth/login", "", login, 429)
 

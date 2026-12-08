@@ -109,23 +109,19 @@ internal class SunmiK2PrinterAdapter(private val context: Context) {
         })
         val myanmarFont = ResourcesCompat.getFont(context, R.font.noto_sans_myanmar)
         val sections = mutableListOf(
-            branch to 24f,
-            printContext.getString(R.string.slip_title) to 20f,
+            branch to 20f,
+            printContext.getString(R.string.slip_title) to 16f,
         )
-        if (isReprint) sections += printContext.getString(R.string.slip_reprint) to 18f
+        if (isReprint) sections += printContext.getString(R.string.slip_reprint) to 16f
         sections += number to (width * 0.26f).coerceAtMost(124f)
-        sections += serviceName to 28f
+        sections += serviceName to 22f
         if (issuedAt.isNotBlank()) {
-            sections += printContext.getString(R.string.slip_issued, formatIssuedAt(issuedAt, branchTimezone, locale)) to 18f
+            sections += printContext.getString(R.string.slip_issued, formatIssuedAt(issuedAt, branchTimezone, locale)) to 15f
         }
         waitingAhead?.let {
-            sections += printContext.getString(R.string.slip_waiting_ahead, it) to 18f
+            sections += printContext.getString(R.string.slip_waiting_ahead, it) to 15f
         }
-        sections += printContext.getString(R.string.slip_instructions) to 20f
-        val websiteQr = if (issuedAt.isNotBlank()) {
-            context.assets.open("shwe_website_qr.png").use { BitmapFactory.decodeStream(it) }
-        } else null
-        if (websiteQr != null) sections += printContext.getString(R.string.slip_powered_by) to 16f
+        sections += printContext.getString(R.string.slip_instructions) to 18f
         val layouts = sections.map { (text, size) ->
             val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.BLACK
@@ -143,14 +139,14 @@ internal class SunmiK2PrinterAdapter(private val context: Context) {
         val logo = runCatching {
             context.assets.open("shwe_logo.png").use { BitmapFactory.decodeStream(it) }
         }.getOrNull()
-        val logoWidth = width * 0.36f
+        val logoWidth = width * 0.30f
         val logoHeight = logo?.let {
-            (logoWidth * it.height / it.width).coerceAtMost(58f)
+            (logoWidth * it.height / it.width).coerceAtMost(44f)
         } ?: 0f
-        val logoSpace = if (logo != null) logoHeight.toInt() + 16 else 0
-        val qrSpace = websiteQr?.let { it.height + 8 } ?: 0
-        val bitmap = Bitmap.createBitmap(width, 40 + logoSpace + qrSpace + layouts.sumOf { it.height + 14 }, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap).apply { drawColor(Color.WHITE); translate(16f, 20f) }
+        val logoSpace = if (logo != null) logoHeight.toInt() + 10 else 0
+        val lineGap = 8
+        val bitmap = Bitmap.createBitmap(width, 24 + logoSpace + layouts.sumOf { it.height + lineGap }, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap).apply { drawColor(Color.WHITE); translate(16f, 12f) }
         if (logo != null) {
             val scaledWidth = logoHeight * logo.width / logo.height
             val left = (textWidth - scaledWidth) / 2f
@@ -164,18 +160,9 @@ internal class SunmiK2PrinterAdapter(private val context: Context) {
             }
             canvas.translate(0f, logoSpace.toFloat())
         }
-        layouts.forEachIndexed { index, layout ->
-            if (websiteQr != null && index == layouts.lastIndex) {
-                val left = (textWidth - websiteQr.width) / 2
-                try {
-                    canvas.drawBitmap(websiteQr, left.toFloat(), 0f, null)
-                } finally {
-                    websiteQr.recycle()
-                }
-                canvas.translate(0f, qrSpace.toFloat())
-            }
+        layouts.forEach { layout ->
             layout.draw(canvas)
-            canvas.translate(0f, (layout.height + 14).toFloat())
+            canvas.translate(0f, (layout.height + lineGap).toFloat())
         }
         return bitmap
     }

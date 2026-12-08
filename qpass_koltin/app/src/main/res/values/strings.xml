@@ -53,7 +53,6 @@
     <string name="staff_recovery_my">ဝန်ထမ်းမှ လက်မှတ်ပြန်လည်ရယူရန်</string>
     <string name="try_again_my">ထပ်မံကြိုးစားပါ</string>
     <string name="slip_title">QUEUE TICKET</string>
-    <string name="slip_powered_by" translatable="false">Powered by Shwe Bank</string>
     <string name="slip_reprint">REPRINT</string>
     <string name="slip_issued">Issued: %1$s</string>
     <string name="slip_waiting_ahead">Waiting ahead: %1$d</string>

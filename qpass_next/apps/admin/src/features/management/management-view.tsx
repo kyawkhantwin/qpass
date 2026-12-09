@@ -177,7 +177,7 @@ function Records({
       cell: ({ row }) => (
         <MoreActions>
           <MoreActionItem onSelect={() => setEditor({ row: row.original })}>Edit</MoreActionItem>
-          {resource === "services" && row.original.is_active && (
+          {resource === "services" && Boolean(row.original.is_active) && (
             <MoreActionItem onSelect={async () => {
               if (!window.confirm("Start a new batch for this service? Its current batch must have reached 3,000.")) return
               try {

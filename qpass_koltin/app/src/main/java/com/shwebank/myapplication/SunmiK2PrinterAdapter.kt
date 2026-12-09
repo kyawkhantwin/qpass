@@ -100,7 +100,7 @@ internal class SunmiK2PrinterAdapter(private val context: Context) {
         return try { submit(bitmap) } finally { bitmap.recycle() }
     }
 
-    fun renderSlip(profile: ReceiptPaperProfile, branch: String, number: String, serviceName: String, issuedAt: String, waitingAhead: Int?, isReprint: Boolean = false, myanmar: Boolean = false, branchTimezone: String? = null): Bitmap {
+    fun renderSlip(profile: ReceiptPaperProfile, branch: String, number: String, serviceName: String, issuedAt: String, waitingAhead: Int?, isReprint: Boolean = false, myanmar: Boolean = false, branchTimezone: String? = null, sequenceBatch: Int = 1): Bitmap {
         val width = profile.printableWidthDots // Common values; verify the exact printable width on the target firmware.
         val textWidth = width - 32
         val locale = if (myanmar) Locale.forLanguageTag("my") else Locale.ENGLISH
@@ -114,6 +114,7 @@ internal class SunmiK2PrinterAdapter(private val context: Context) {
         )
         if (isReprint) sections += printContext.getString(R.string.slip_reprint) to 16f
         sections += number to (width * 0.26f).coerceAtMost(124f)
+        if (sequenceBatch > 1) sections += "Batch $sequenceBatch" to 16f
         sections += serviceName to 22f
         if (issuedAt.isNotBlank()) {
             sections += printContext.getString(R.string.slip_issued, formatIssuedAt(issuedAt, branchTimezone, locale)) to 15f

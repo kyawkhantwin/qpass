@@ -115,6 +115,7 @@ type Repository interface {
 }
 
 type TxRepository interface {
+	ResetServiceSequence(ctx context.Context, branchID, serviceID, businessDate string) (int, error)
 	FindByRequestID(ctx context.Context, requestID string) (domain.Ticket, bool, error)
 	LockBranch(ctx context.Context, branchID string) (BranchInfo, error)
 	LockService(ctx context.Context, branchID, serviceID string) (ServiceState, error)

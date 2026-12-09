@@ -737,6 +737,33 @@ func (s Service) DisplayState(ctx context.Context, actor identity.Principal, req
 	return state, nil
 }
 
+func (s Service) ResetServiceSequence(ctx context.Context, actor identity.Principal, requestedBranch, serviceID string) (int, error) {
+	branchID, err := resolveBranch(actor, requestedBranch)
+	if err != nil {
+		return 0, err
+	}
+	if id, err := uuid.Parse(serviceID); err != nil || id == uuid.Nil {
+		return 0, apperror.Validation("A valid service ID is required.")
+	}
+	var batch int
+	err = s.Repo.WithinTransaction(ctx, func(tx TxRepository) error {
+		branch, err := tx.LockBranch(ctx, branchID)
+		if err != nil {
+			return err
+		}
+		if !branch.Active {
+			return apperror.Conflict("BRANCH_INACTIVE", "Branch is inactive.")
+		}
+		date, err := domain.BusinessDate(s.now(), branch.Timezone)
+		if err != nil {
+			return apperror.Conflict("INVALID_BRANCH_TIMEZONE", "Branch timezone configuration is invalid.")
+		}
+		batch, err = tx.ResetServiceSequence(ctx, branchID, serviceID, date)
+		return err
+	})
+	return batch, err
+}
+
 func resolveBranch(actor identity.Principal, requested string) (string, error) {
 	branchID, err := actor.ResolveBranch(requested)
 	if err == nil {

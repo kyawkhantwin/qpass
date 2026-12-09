@@ -19,6 +19,7 @@ export const ticketSchema = z.object({
   served_by: idSchema.optional(),
   ticket_number: z.string().min(1),
   sequence_number: z.number().int().positive(),
+  sequence_batch: z.number().int().positive().optional(),
   business_date: dateSchema,
   status: ticketStatusSchema,
   priority: countSchema,

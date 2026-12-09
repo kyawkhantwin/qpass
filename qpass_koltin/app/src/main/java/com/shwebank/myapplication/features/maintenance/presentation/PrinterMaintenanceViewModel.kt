@@ -88,7 +88,7 @@ internal class PrinterMaintenanceViewModel(application: Application) : AndroidVi
                     printer.renderSlip(store.paperProfile(), ticket.branchName ?: "Queue Service", ticket.number,
                         if (store.isMyanmar()) ticket.serviceNameMyanmar ?: ticket.serviceName.orEmpty() else ticket.serviceName.orEmpty(),
                         ticket.createdAt, ticket.waitingAhead, isReprint = existing != null,
-                        myanmar = store.isMyanmar(), branchTimezone = ticket.branchTimezone)
+                        myanmar = store.isMyanmar(), branchTimezone = ticket.branchTimezone, sequenceBatch = ticket.sequenceBatch)
                 }
                 val submitted = try { withContext(Dispatchers.IO) { printer.submit(bitmap) } } finally { bitmap.recycle() }
                 store.updateStatus(if (submitted) "PRINT_CONFIRMED" else "PRINT_UNKNOWN")

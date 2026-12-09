@@ -67,12 +67,27 @@ func (h *Handler) Register(mux *http.ServeMux, secure func(string, http.HandlerF
 	mux.Handle("POST /api/v1/counter/tickets/{id}/transfer", secure("ticket.operate", operatorLimit(h.Transfer).ServeHTTP))
 
 	// Admin ticket routes
+	mux.Handle("POST /api/v1/admin/services/{id}/reset-sequence", secure("service.manage", h.ResetServiceSequence))
 	mux.Handle("GET /api/v1/admin/tickets", secure("ticket.read", h.ListTickets))
 	mux.Handle("GET /api/v1/admin/tickets/{id}/events", secure("ticket.read", h.ListTicketEvents))
 	mux.Handle("POST /api/v1/admin/tickets/{id}/cancel", secure("ticket.cancel", h.Cancel))
 
 	// Public display state (authenticated TV / staff)
 	mux.Handle("GET /api/v1/display/state", secure("display.read", h.DisplayState))
+}
+
+func (h *Handler) ResetServiceSequence(w http.ResponseWriter, r *http.Request) {
+	actor, ok := identity.FromContext(r.Context())
+	if !ok {
+		httpapi.Error(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required.")
+		return
+	}
+	batch, err := h.service.ResetServiceSequence(r.Context(), actor, r.URL.Query().Get("branch_id"), r.PathValue("id"))
+	if err != nil {
+		httpapi.WriteAppError(w, r, h.logger, err)
+		return
+	}
+	httpapi.Success(w, r, http.StatusOK, map[string]int{"sequence_batch": batch})
 }
 
 func (h *Handler) GenerateTicket(w http.ResponseWriter, r *http.Request) {

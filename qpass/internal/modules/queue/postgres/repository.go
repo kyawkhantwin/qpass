@@ -24,7 +24,7 @@ type txRepo struct{ pgx.Tx }
 const ticketBaseCols = `
 	qt.id::text, qt.branch_id::text, qt.original_service_id::text, qt.service_id::text,
 	qt.counter_id::text, qt.served_by::text, qt.request_id::text,
-	qt.creator_type, qt.creator_subject, qt.ticket_number, qt.sequence_number,
+	qt.creator_type, qt.creator_subject, qt.ticket_number, qt.sequence_number, qt.sequence_batch,
 	qt.business_date::text, qt.status::text, qt.priority,
 	qt.queued_at, qt.called_at, qt.started_at, qt.completed_at, qt.created_at, qt.updated_at`
 
@@ -38,7 +38,7 @@ func scanBaseTicket(row pgx.Row) (domain.Ticket, error) {
 	err := row.Scan(
 		&t.ID, &t.BranchID, &t.OriginalServiceID, &t.ServiceID,
 		&t.CounterID, &t.ServedBy, &t.RequestID,
-		&t.CreatorType, &t.CreatorSubject, &t.TicketNumber, &t.SequenceNumber,
+		&t.CreatorType, &t.CreatorSubject, &t.TicketNumber, &t.SequenceNumber, &t.SequenceBatch,
 		&t.BusinessDate, &status, &t.Priority,
 		&t.QueuedAt, &t.CalledAt, &t.StartedAt, &t.CompletedAt, &t.CreatedAt, &t.UpdatedAt,
 	)
@@ -52,7 +52,7 @@ func scanJoinedTicket(row pgx.Row) (domain.Ticket, error) {
 	err := row.Scan(
 		&t.ID, &t.BranchID, &t.OriginalServiceID, &t.ServiceID,
 		&t.CounterID, &t.ServedBy, &t.RequestID,
-		&t.CreatorType, &t.CreatorSubject, &t.TicketNumber, &t.SequenceNumber,
+		&t.CreatorType, &t.CreatorSubject, &t.TicketNumber, &t.SequenceNumber, &t.SequenceBatch,
 		&t.BusinessDate, &status, &t.Priority,
 		&t.QueuedAt, &t.CalledAt, &t.StartedAt, &t.CompletedAt, &t.CreatedAt, &t.UpdatedAt,
 		&t.ServiceName, &t.ServiceNameMM, &t.ServicePrefix,
@@ -145,6 +145,7 @@ func (t txRepo) NextServiceSequence(ctx context.Context, branchID, serviceID, bu
 		UPDATE services
 		SET
 			last_number = CASE WHEN last_sequence_date = $2::date THEN last_number + 1 ELSE 1 END,
+			sequence_batch = CASE WHEN last_sequence_date = $2::date THEN sequence_batch ELSE 1 END,
 			last_sequence_date = $2::date,
 			updated_at = clock_timestamp()
 		WHERE id = $1
@@ -160,13 +161,27 @@ func (t txRepo) NextServiceSequence(ctx context.Context, branchID, serviceID, bu
 	return prefix, seq, err
 }
 
+func (t txRepo) ResetServiceSequence(ctx context.Context, branchID, serviceID, businessDate string) (int, error) {
+	var batch int
+	err := t.QueryRow(ctx, `
+		UPDATE services SET last_number = 0, sequence_batch = sequence_batch + 1, updated_at = clock_timestamp()
+		WHERE id = $1 AND branch_id = $2 AND is_active
+			AND last_sequence_date = $3::date AND last_number >= 3000
+		RETURNING sequence_batch`, serviceID, branchID, businessDate).Scan(&batch)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, apperror.Conflict("SEQUENCE_RESET_UNAVAILABLE", "An active service must reach ticket number 3000 in its current batch today.")
+	}
+	return batch, err
+}
+
 func (t txRepo) InsertTicket(ctx context.Context, p application.InsertTicketParams) (domain.Ticket, error) {
 	return scanBaseTicket(t.QueryRow(ctx, `
 		INSERT INTO queue_tickets AS qt (
 			branch_id, original_service_id, service_id, request_id,
 			creator_type, creator_subject, ticket_number, sequence_number,
-			business_date, status, priority
-		) VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8::date, 'WAITING', $9)
+			business_date, status, priority, sequence_batch
+		) VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8::date, 'WAITING', $9,
+			(SELECT sequence_batch FROM services WHERE id = $2 AND branch_id = $1))
 		RETURNING `+ticketBaseCols,
 		p.BranchID, p.ServiceID, p.RequestID,
 		p.CreatorType, p.CreatorSubject, p.TicketNumber, p.SequenceNumber,

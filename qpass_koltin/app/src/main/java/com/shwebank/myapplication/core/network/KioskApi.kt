@@ -133,6 +133,7 @@ internal data class QueueTicket(
     @SerialName("request_id") val requestId: String,
     @SerialName("creator_subject") val creatorId: String,
     @SerialName("ticket_number") val number: String,
+    @SerialName("sequence_batch") val sequenceBatch: Int = 1,
     @SerialName("branch_name") val branchName: String? = null,
     @SerialName("service_name") val serviceName: String? = null,
     @SerialName("service_name_mm") val serviceNameMyanmar: String? = null,

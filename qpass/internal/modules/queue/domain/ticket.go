@@ -22,6 +22,7 @@ type Ticket struct {
 	CreatorSubject    string       `json:"creator_subject"`
 	TicketNumber      string       `json:"ticket_number"`
 	SequenceNumber    int          `json:"sequence_number"`
+	SequenceBatch     int          `json:"sequence_batch"`
 	BusinessDate      string       `json:"business_date"`
 	BranchTimezone    string       `json:"branch_timezone,omitempty"`
 	Status            TicketStatus `json:"status"`

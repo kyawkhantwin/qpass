@@ -1,4 +1,4 @@
-import type { z } from "zod"
+import { z } from "zod"
 import { apiSuccessSchema } from "@qms/contracts/common/api.schema"
 import { paginatedResponseSchema } from "@qms/contracts/common/pagination.schema"
 import { serviceSchema } from "@qms/contracts/service/service.schema"
@@ -35,6 +35,11 @@ function resource<T extends z.ZodType>(name: Resource, schema: T) {
 }
 
 export const adminApi = {
+  resetServiceSequence(branchId: string, serviceId: string, csrfToken: string) {
+    return request(pathWithQuery(`services/${serviceId}/reset-sequence`, { branch_id: branchId }),
+      apiSuccessSchema(z.object({ sequence_batch: z.number().int().positive() })),
+      { method: "POST", json: {}, csrfToken })
+  },
   pairDisplay(branchId: string, name: string, csrfToken: string) {
     return request("/api/admin/displays/pairing", apiSuccessSchema(displayPairingSchema), {
       method: "POST", json: { branch_id: branchId, name }, csrfToken,

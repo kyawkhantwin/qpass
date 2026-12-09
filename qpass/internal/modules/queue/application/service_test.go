@@ -97,6 +97,10 @@ func (f *fakeQueueRepo) LockService(_ context.Context, branchID, serviceID strin
 func (f *fakeQueueRepo) ServiceSummary(ctx context.Context, branchID, serviceID string) (ServiceState, error) {
 	return f.LockService(ctx, branchID, serviceID)
 }
+func (f *fakeQueueRepo) ResetServiceSequence(context.Context, string, string, string) (int, error) {
+	panic("unexpected sequence reset")
+}
+
 func (f *fakeQueueRepo) NextServiceSequence(_ context.Context, _, serviceID, businessDate string) (string, int, error) {
 	s := f.services[serviceID]
 	if f.seqDates[serviceID] != businessDate {

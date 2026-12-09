@@ -242,6 +242,7 @@ internal class KioskViewModel(private val app: Application) : AndroidViewModel(a
                         issued.waitingAhead,
                         myanmar = myanmar,
                         branchTimezone = issued.branchTimezone,
+                        sequenceBatch = issued.sequenceBatch,
                     )
                 }
                 val accepted = try { withContext(Dispatchers.IO) { printer.submit(bitmap) } } finally { bitmap.recycle() }

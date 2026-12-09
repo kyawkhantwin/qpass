@@ -177,6 +177,17 @@ function Records({
       cell: ({ row }) => (
         <MoreActions>
           <MoreActionItem onSelect={() => setEditor({ row: row.original })}>Edit</MoreActionItem>
+          {resource === "services" && row.original.is_active && (
+            <MoreActionItem onSelect={async () => {
+              if (!window.confirm("Start a new batch for this service? Its current batch must have reached 3,000.")) return
+              try {
+                const result = await adminApi.resetServiceSequence(branchId, row.original.id, scope.csrf)
+                toast.success(`Batch ${result.data.sequence_batch} started`)
+              } catch (error) {
+                toast.error(error instanceof Error ? error.message : "Could not reset the queue number")
+              }
+            }}>Reset queue number</MoreActionItem>
+          )}
           {resource === "counters" && (
             <>
               <MoreActionItem onSelect={() => setEditor({ row: row.original, assignment: "services" })}>

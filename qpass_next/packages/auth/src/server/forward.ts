@@ -54,6 +54,7 @@ const adminResourceRules = [
 const rules: Record<Application, Rule[]> = {
   admin: [
     ...adminResourceRules,
+    { method: "POST", path: new RegExp("^/admin/services/" + id + "/reset-sequence$", "i"), query: branchQuery, body: empty, response: apiSuccessSchema(z.object({ sequence_batch: z.number().int().positive() })) },
     { method: "POST", path: /^\/admin\/displays\/pairing$/, body: z.strictObject({ branch_id: z.uuid(), name: z.string().trim().min(1).max(100) }), response: apiSuccessSchema(z.object({ code: z.string().regex(/^[a-f0-9]{48}$/) })) },
     { method: "PUT", path: new RegExp("^/admin/counters/" + id + "/services$", "i"), query: branchQuery, body: counterServicesSchema, response: apiSuccessSchema(counterSchema) },
     { method: "PUT", path: new RegExp("^/admin/counters/" + id + "/operator$", "i"), query: branchQuery, body: counterOperatorSchema, response: apiSuccessSchema(counterSchema) },

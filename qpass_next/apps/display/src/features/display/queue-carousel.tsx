@@ -19,6 +19,10 @@ function useCapacity(maxColumns: number, fontScale: number, heightScale: number)
       setSize((previous) => previous.columns === columns && previous.rows === rows ? previous : { columns, rows })
     }
     measure()
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure)
+      return () => window.removeEventListener("resize", measure)
+    }
     const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()

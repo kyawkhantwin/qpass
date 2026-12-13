@@ -5,13 +5,13 @@ import { canAccessApplication } from "@qms/contracts/auth/principal.schema"
 import { failure, json, readJson, trustedOrigin, upstream, upstreamFailure } from "./http"
 import { activeAccessToken, clearSession, readSession, saveSession, validCsrf, type Application } from "./session"
 
-export function staffAuthRoutes(application: Exclude<Application, "display">) {
+export function staffAuthRoutes(application: Exclude<Application, "display">, allowForm = false) {
   return {
     async login(request: Request) {
       if (!trustedOrigin(request)) return failure(403, "ORIGIN_DENIED", "Request origin denied.")
       let input: unknown
       try {
-        input = await readJson(request)
+        input = await readJson(request, undefined, allowForm)
       } catch (error) {
         if (error instanceof RangeError) return failure(413, "BODY_TOO_LARGE", "Request body is too large.")
         throw error

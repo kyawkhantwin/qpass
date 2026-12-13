@@ -1,5 +1,6 @@
 import "server-only"
 
+import { networkInterfaces } from "node:os"
 import { apiErrorSchema } from "@qms/contracts/common/api.schema"
 
 function configuredOrigin(name: "APP_ORIGIN" | "INTERNAL_API_URL") {
@@ -14,7 +15,17 @@ function configuredOrigin(name: "APP_ORIGIN" | "INTERNAL_API_URL") {
 }
 
 export function trustedOrigin(request: Request) {
-  return request.headers.get("Origin") === configuredOrigin("APP_ORIGIN")
+  const origin = request.headers.get("Origin")
+  const configured = new URL(configuredOrigin("APP_ORIGIN"))
+  if (origin === configured.origin) return true
+  if (process.env.NODE_ENV !== "development") return false
+
+  const host = request.headers.get("Host")
+  const port = configured.port ? `:${configured.port}` : ""
+  const localHosts = ["localhost", ...Object.values(networkInterfaces()).flatMap(
+    (addresses) => addresses?.filter((address) => address.family === "IPv4").map((address) => address.address) ?? [],
+  )]
+  return localHosts.some((name) => host === `${name}${port}` && origin === `http://${host}`)
 }
 
 export function json(payload: unknown, status = 200, headers?: HeadersInit) {
@@ -28,8 +39,14 @@ export function failure(status: number, code: string, message: string) {
   return json({ success: false, error: { code, message } }, status)
 }
 
-export async function readJson(request: Request, limit = 16_384): Promise<unknown> {
-  if (request.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase() !== "application/json") return null
+export function contentType(request: Request) {
+  return request.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase()
+}
+
+export async function readJson(request: Request, limit = 16_384, allowForm = false): Promise<unknown> {
+  const type = contentType(request)
+  const isForm = allowForm && type === "application/x-www-form-urlencoded"
+  if (!isForm && type !== "application/json") return null
   const reader = request.body?.getReader()
   if (!reader) return null
   const decoder = new TextDecoder("utf-8", { fatal: true })
@@ -46,7 +63,12 @@ export async function readJson(request: Request, limit = 16_384): Promise<unknow
       }
       raw += decoder.decode(value, { stream: true })
     }
-    return JSON.parse(raw + decoder.decode())
+    const body = raw + decoder.decode()
+    if (isForm) {
+      const fields = new URLSearchParams(body)
+      return { username: fields.get("username"), password: fields.get("password") }
+    }
+    return JSON.parse(body)
   } catch (error) {
     if (error instanceof RangeError) throw error
     return null

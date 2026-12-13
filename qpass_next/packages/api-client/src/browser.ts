@@ -39,8 +39,16 @@ export async function request<T extends z.ZodType>(
     if (csrfToken) headers.set("X-CSRF-Token", csrfToken)
   }
 
-  const timeout = AbortSignal.timeout(timeoutMs)
-  const signal = callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout
+  const controller = new AbortController()
+  const abortFromCaller = () => controller.abort(callerSignal?.reason)
+  if (callerSignal?.aborted) abortFromCaller()
+  else callerSignal?.addEventListener("abort", abortFromCaller)
+
+  let timedOut = false
+  const timeout = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, timeoutMs)
   let response: Response
   let payload: unknown
   try {
@@ -48,7 +56,7 @@ export async function request<T extends z.ZodType>(
       ...init,
       method,
       headers,
-      signal,
+      signal: controller.signal,
       body: hasBody ? JSON.stringify(json ?? {}) : undefined,
       credentials: "same-origin",
       cache: "no-store",
@@ -63,14 +71,17 @@ export async function request<T extends z.ZodType>(
       }
     }
   } catch (error) {
-    if (callerSignal?.aborted) throw callerSignal.reason
-    if (timeout.aborted) {
+    if (callerSignal?.aborted) throw callerSignal.reason ?? error
+    if (timedOut) {
       throw new ApiError(504, "REQUEST_TIMEOUT", "The request timed out.")
     }
     if (error instanceof TypeError) {
       throw new ApiError(503, "NETWORK_ERROR", "The server could not be reached.")
     }
     throw error
+  } finally {
+    clearTimeout(timeout)
+    callerSignal?.removeEventListener("abort", abortFromCaller)
   }
 
   const requestId = response.headers.get("X-Request-ID") ?? undefined

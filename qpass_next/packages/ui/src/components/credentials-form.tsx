@@ -10,10 +10,14 @@ export function CredentialsForm({
   title,
   resolver,
   onSubmit,
+  action,
+  initialError,
 }: {
   title: string
   resolver: Resolver<Credentials>
   onSubmit: (values: Credentials) => Promise<void>
+  action?: string
+  initialError?: string
 }) {
   const form = useForm<Credentials>({ resolver, defaultValues: { username: "", password: "" } })
   const errors = form.formState.errors
@@ -26,6 +30,8 @@ export function CredentialsForm({
           <p className="text-sm text-muted-foreground">Sign in with your staff account.</p>
         </div>
         <form
+          method="post"
+          action={action}
           className="grid gap-4"
           noValidate
           onSubmit={form.handleSubmit(async (values) => {
@@ -72,9 +78,9 @@ export function CredentialsForm({
               Enter your password.
             </p>
           )}
-          {errors.root && (
+          {(errors.root || initialError) && (
             <p role="alert" className="text-sm text-destructive">
-              {errors.root.message}
+              {errors.root?.message ?? initialError}
             </p>
           )}
           <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>

@@ -14,7 +14,7 @@ import { createRealtimeConnection } from "@qms/realtime/client"
 import { setRealtimeStatus, useRealtimeStatus } from "@qms/realtime/status"
 import { Button } from "@qms/ui/components/button"
 import { ThemeToggle } from "@qms/ui/components/theme-toggle"
-import { AudioLines, Maximize, Volume2, VolumeX } from "@qms/ui/components/display-control-icons"
+import { AudioLines, Maximize, Monitor, MonitorOff, Volume2, VolumeX } from "@qms/ui/components/display-control-icons"
 
 const usePreferences = create<{ muted: boolean; toggle: () => void }>((set) => ({
   muted: true,
@@ -54,6 +54,36 @@ export function DisplayScreen({
           : 10_000,
   })
   const expired = query.error instanceof ApiError && query.error.status === 401
+
+  useEffect(() => {
+    if (!displayOptions.neverSleep || expired || !navigator.wakeLock) return
+
+    let lock: WakeLockSentinel | undefined
+    let requesting = false
+    let disposed = false
+
+    async function keepAwake() {
+      if (document.visibilityState !== "visible" || requesting || (lock && !lock.released)) return
+      requesting = true
+      try {
+        const acquired = await navigator.wakeLock.request("screen")
+        if (disposed) await acquired.release()
+        else lock = acquired
+      } catch {
+        // The browser can deny a wake lock based on device power settings.
+      } finally {
+        requesting = false
+      }
+    }
+
+    void keepAwake()
+    document.addEventListener("visibilitychange", keepAwake)
+    return () => {
+      disposed = true
+      document.removeEventListener("visibilitychange", keepAwake)
+      if (lock && !lock.released) void lock.release().catch(() => undefined)
+    }
+  }, [displayOptions.neverSleep, expired])
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
@@ -253,6 +283,22 @@ export function DisplayScreen({
             <Button
               variant="ghost"
               size="icon"
+              aria-label="Never sleep"
+              aria-pressed={displayOptions.neverSleep}
+              title={displayOptions.neverSleep ? "Never sleep is on" : "Never sleep is off"}
+              onClick={() => {
+                const neverSleep = !displayOptions.neverSleep
+                saveDisplayOptions({ ...displayOptions, neverSleep })
+                setControlError(neverSleep && !navigator.wakeLock
+                  ? "This browser cannot keep the screen awake on this connection."
+                  : undefined)
+              }}
+            >
+              {displayOptions.neverSleep ? <Monitor aria-hidden="true" /> : <MonitorOff aria-hidden="true" />}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
               aria-label="Toggle fullscreen"
               title="Toggle fullscreen"
               onClick={async () => {
@@ -352,7 +398,7 @@ function ActiveStage({
     </li>
   )
   return (
-    <section className="qpass-tv-stage flex min-h-0 min-w-0 flex-col overflow-x-clip rounded-xl border border-border bg-card p-3">
+    <section data-stage={calling ? "calling" : "serving"} className="qpass-tv-stage flex min-h-0 min-w-0 flex-col overflow-x-clip rounded-xl border border-border bg-card p-3">
       <h2
         className={`flex min-w-0 items-center gap-3 rounded-md px-3 text-[clamp(1.25rem,1.7vw,2.75rem)] font-semibold tracking-tight ${calling ? "bg-warning/10 text-warning" : "bg-success/10 text-success"}`}
       >
@@ -398,10 +444,10 @@ function WaitingRail({ tickets, total, columns, limit }: { tickets: WaitingTicke
   }
   const spans = [...ranges.values()].slice(0, 3).map((numbers) => {
     const sorted = [...numbers].sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
-    return sorted.length === 1 ? sorted[0] : sorted[0] + "–" + sorted.at(-1)
+    return sorted.length === 1 ? sorted[0] : sorted[0] + "–" + sorted[sorted.length - 1]
   })
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col rounded-xl border border-border bg-card p-3">
+    <section className="qpass-tv-waiting flex min-h-0 min-w-0 flex-1 flex-col rounded-xl border border-border bg-card p-3">
       <h1 className="flex min-w-0 shrink-0 items-center rounded-md bg-primary/10 px-3 text-[clamp(1.25rem,1.7vw,2.75rem)] font-semibold tracking-tight text-primary">
         <HeaderMarquee myanmar={displayMessages.my.upNext} english={displayMessages.en.upNext} />
       </h1>

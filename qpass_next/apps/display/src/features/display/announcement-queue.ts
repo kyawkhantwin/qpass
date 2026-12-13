@@ -9,7 +9,7 @@ export function ticketAnnouncement(number: string, counter: string) {
     .map((character) => (/^[0-9]$/.test(character) ? digits[Number(character)] : character))
     .join(" ")
   const destination = /^counter\b/i.test(counter) ? counter : `counter ${counter}`
-  return `Ticket ${spoken}, please come to ${destination}. Thank you.`
+  return `Ticket ${spoken}, please come to ${destination}.`
 }
 
 export function createAnnouncementQueue(options: {

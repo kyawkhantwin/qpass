@@ -34,11 +34,16 @@
   position: relative;
   flex: 1;
   min-height: 0;
+  overflow: hidden;
   overflow: clip;
 }
 
 .qpass-carousel-viewport > ul {
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   display: grid;
   grid-template-columns: repeat(var(--queue-columns), minmax(0, 1fr));
@@ -133,3 +138,96 @@
 @keyframes qpass-marquee-scroll { to { transform: translateX(-50%); } }
 @keyframes qpass-slide-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
 @keyframes qpass-slide-out { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+
+/* Older TV engines can discard Tailwind's layers and modern colors. */
+@supports not ((color: oklch(0.5 0.1 250)) and (color: color-mix(in srgb, black, white))) {
+  :root {
+    --color-border: #b8c4d2;
+    --color-primary: #4338ca;
+    --tv-background: #f3f6fa;
+    --tv-card: #fff;
+    --tv-text: #192537;
+    --tv-muted: #e3ebf5;
+    --tv-on-primary: #fff;
+  }
+
+  .dark {
+    --color-border: #44546b;
+    --color-primary: #a5b4fc;
+    --tv-background: #101827;
+    --tv-card: #1b283b;
+    --tv-text: #f0f4fa;
+    --tv-muted: #293a53;
+    --tv-on-primary: #101827;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--tv-background);
+    color: var(--tv-text);
+    font-family: var(--font-geist-sans), var(--font-noto-sans-myanmar), Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  .qpass-tv-screen, .qpass-tv-setup { min-height: 100vh; padding: 16px; }
+  .qpass-tv-screen, .qpass-tv-stage, .qpass-tv-waiting { display: flex; flex-direction: column; }
+  .qpass-tv-screen > * + *, .qpass-tv-active > * + * { margin-top: 12px; }
+  .qpass-tv-screen > [role="alert"], .qpass-tv-screen > footer,
+  .qpass-tv-stage > h2, .qpass-tv-waiting > h1, .qpass-tv-stage li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .qpass-tv-screen > [role="alert"], .qpass-tv-screen > footer { flex-wrap: wrap; flex-shrink: 0; }
+  .qpass-tv-active, .qpass-tv-waiting { flex: 1; min-height: 0; min-width: 0; }
+  .qpass-tv-active { display: flex; flex-direction: column; }
+  .qpass-tv-stage { flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
+  .qpass-tv-screen > [role="alert"], .qpass-tv-stage, .qpass-tv-waiting, .qpass-tv-setup [data-slot="card"] {
+    padding: 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--tv-card);
+  }
+  .qpass-tv-screen h1, .qpass-tv-screen h2, .qpass-tv-screen p { margin: 0; }
+  .qpass-tv-screen > section:not(.qpass-tv-waiting) { margin: auto; text-align: center; }
+  .qpass-tv-stage > h2, .qpass-tv-waiting > h1 {
+    min-width: 0;
+    padding: 4px 10px;
+    background: var(--tv-muted);
+    font-size: 1.25rem;
+  }
+  .qpass-marquee-track { animation: none; width: auto; min-width: 0; }
+  .qpass-marquee-track .qpass-marquee-copy { flex: 1; flex-wrap: wrap; white-space: normal; }
+  .qpass-marquee-track .qpass-marquee-repeat { display: none; }
+  .qpass-marquee-copy > span { margin-right: 12px; }
+  .qpass-tv-screen ul { list-style: none; margin: 0; padding: 0; }
+  .qpass-tv-stage > ul { display: grid; flex: 1; margin-top: 8px; }
+  .qpass-tv-stage li { min-width: 0; padding: 4px 8px; border-bottom: 1px solid var(--color-border); }
+  .qpass-tv-stage[data-stage="calling"] li { background: var(--color-primary); color: var(--tv-on-primary); }
+  .qpass-tv-stage li > span { max-width: 40%; text-align: center; }
+  .qpass-tv-stage li > span > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .qpass-tv-stage li > span > span:first-child { font-size: 0.75rem; }
+  .qpass-ticket-spotlight { font-size: 5vw; }
+  .qpass-ticket-calling, .qpass-ticket-serving, .qpass-ticket-waiting { font-size: 2.2vw; }
+  .qpass-ticket-spotlight { font-size: calc(5vw * var(--qpass-ticket-scale, 1)); }
+  .qpass-ticket-calling, .qpass-ticket-serving, .qpass-ticket-waiting { font-size: calc(2.2vw * var(--qpass-ticket-scale, 1)); }
+  .qpass-tv-waiting > div { min-height: 0; overflow: auto; }
+  .qpass-waiting-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    grid-gap: 4px 12px;
+  }
+  .qpass-ticket-waiting { padding: 4px; text-align: center; border-bottom: 1px solid var(--color-border); }
+  .qpass-carousel-viewport { min-height: var(--queue-card-height); }
+  .qpass-carousel-viewport > ul { grid-gap: var(--queue-gap); }
+  .qpass-tv-screen > footer { border-top: 1px solid var(--color-border); padding-top: 4px; font-size: 0.875rem; }
+  .qpass-tv-screen > footer svg { width: 16px; height: 16px; }
+  .qpass-tv-screen a { color: inherit; }
+  .qpass-tv-setup { display: grid; align-content: center; max-width: 32rem; margin: auto; }
+  .qpass-tv-setup form, .qpass-tv-setup label { display: grid; grid-gap: 8px; }
+  .qpass-tv-setup input, .qpass-tv-setup button { padding: 8px; font: inherit; }
+
+  @media (orientation: landscape) and (min-width: 768px) {
+    .qpass-tv-screen { height: 100vh; overflow: hidden; }
+  }
+}

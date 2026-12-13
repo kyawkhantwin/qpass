@@ -1,7 +1,12 @@
 import type { NextConfig } from "next"
+import { networkInterfaces } from "node:os"
 import { resolve } from "node:path"
 
 const config: NextConfig = {
+  allowedDevOrigins: Object.values(networkInterfaces()).flatMap((addresses) =>
+    (addresses ?? []).filter((address) => address.family === "IPv4" && !address.internal)
+      .map((address) => address.address),
+  ),
   output: "standalone",
   outputFileTracingRoot: resolve(process.cwd(), "../.."),
   transpilePackages: ["@qms/ui", "@qms/auth", "@qms/contracts", "@qms/query", "@qms/api-client", "@qms/realtime"],

@@ -1,1 +1,1 @@
-export { Maximize, Settings, Volume2, VolumeX, AudioLines } from "lucide-react"
+export { Maximize, Monitor, MonitorOff, Settings, Volume2, VolumeX, AudioLines } from "lucide-react"

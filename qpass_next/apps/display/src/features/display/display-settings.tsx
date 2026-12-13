@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@qms/ui/c
 import { Input } from "@qms/ui/components/input"
 import { Settings } from "@qms/ui/components/display-control-icons"
 
-const defaults = { columns: 4, fontPercent: 100, waitingLimit: 10, cardHeightPercent: 100, callingSeconds: 8, servingSeconds: 10 }
+const defaults = { columns: 4, fontPercent: 100, waitingLimit: 10, cardHeightPercent: 100, callingSeconds: 8, servingSeconds: 10, neverSleep: false }
 export type DisplayOptions = typeof defaults
 
 function inRange(value: unknown, min: number, max: number, fallback: number) {
@@ -22,6 +22,7 @@ function parseOptions(value: Partial<DisplayOptions>) {
     cardHeightPercent: inRange(value.cardHeightPercent, 90, 140, defaults.cardHeightPercent),
     callingSeconds: inRange(value.callingSeconds, 4, 30, defaults.callingSeconds),
     servingSeconds: inRange(value.servingSeconds, 4, 30, defaults.servingSeconds),
+    neverSleep: value.neverSleep === true,
   }
 }
 
@@ -59,6 +60,7 @@ export function DisplaySettings({ options, save, view }: {
       cardHeightPercent: view === "service" ? Number(data.get("cardHeightPercent")) : options.cardHeightPercent,
       callingSeconds: view === "service" ? Number(data.get("callingSeconds")) : options.callingSeconds,
       servingSeconds: view === "service" ? Number(data.get("servingSeconds")) : options.servingSeconds,
+      neverSleep: options.neverSleep,
     }))
     setOpen(false)
   }
@@ -100,7 +102,7 @@ export function DisplaySettings({ options, save, view }: {
             </>}
           </div>
           <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => { save(defaults); setOpen(false) }}>Reset to defaults</Button>
+            <Button type="button" variant="ghost" onClick={() => { save({ ...defaults, neverSleep: options.neverSleep }); setOpen(false) }}>Reset to defaults</Button>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
             <Button type="submit">{view === "queue" ? "Save as default" : "Save"}</Button>
           </div>

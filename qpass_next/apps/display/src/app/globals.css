@@ -103,6 +103,12 @@
 .qpass-ticket-calling { font-size: calc(clamp(1.5rem, 2.2vw, 4rem) * var(--qpass-ticket-scale, 1)); }
 .qpass-ticket-serving { font-size: calc(clamp(1.375rem, 1.75vw, 3.5rem) * var(--qpass-ticket-scale, 1)); }
 .qpass-ticket-waiting { font-size: calc(clamp(24px, 2.1vw, 72px) * var(--qpass-ticket-scale, 1)); }
+.qpass-counter { font-size: calc(clamp(1rem, 1.35vw, 2.5rem) * var(--qpass-counter-scale, 1)); }
+.qpass-counter-spotlight { font-size: calc(clamp(1.25rem, 2.5vw, 4rem) * var(--qpass-counter-scale, 1)); }
+.qpass-counter-label {
+  font-size: calc(0.875rem * (0.5 + var(--qpass-counter-scale, 1) * 0.5));
+  line-height: calc(1.25rem * (0.5 + var(--qpass-counter-scale, 1) * 0.5));
+}
 .qpass-waiting-grid {
   --waiting-cell: calc((100% + 12px) / var(--queue-columns) - 12px);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(130px, var(--waiting-cell))), 1fr));

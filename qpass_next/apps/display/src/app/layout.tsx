@@ -11,10 +11,10 @@ const myanmar = Noto_Sans_Myanmar({ variable: "--font-noto-sans-myanmar", subset
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang="en">
       <body className={`${geist.variable} ${myanmar.variable}`}>
         <QueryProvider sessionPage="/setup">
-          <AppThemeProvider defaultTheme="dark">{children}</AppThemeProvider>
+          <AppThemeProvider defaultTheme="light">{children}</AppThemeProvider>
         </QueryProvider>
       </body>
     </html>

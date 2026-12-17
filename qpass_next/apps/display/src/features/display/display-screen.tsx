@@ -1,5 +1,7 @@
 "use client"
 
+import { AppVersion } from "@qms/ui/components/app-version"
+
 import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { QueueCarousel } from "./queue-carousel"
 import { DisplaySettings, useDisplayOptions, type DisplayOptions } from "./display-settings"
@@ -143,10 +145,12 @@ export function DisplayScreen({
       },
       onEvent(event) {
         reconcile()
-        if (view === "queue" || (event.type !== "queue.ticket.called" && event.type !== "queue.ticket.recalled")) return
-        setLatestCall({ number: event.data.ticket_number, highlighted: true })
-        clearTimeout(highlight)
-        highlight = setTimeout(() => setLatestCall((call) => call && { ...call, highlighted: false }), 10_000)
+        if (event.type !== "queue.ticket.called" && event.type !== "queue.ticket.recalled") return
+        if (view === "service") {
+          setLatestCall({ number: event.data.ticket_number, highlighted: true })
+          clearTimeout(highlight)
+          highlight = setTimeout(() => setLatestCall((call) => call && { ...call, highlighted: false }), 10_000)
+        }
         const counter = event.data.counter_code || event.data.counter_name
         if (!counter) return
         announcements.current?.enqueue(ticketAnnouncement(event.data.ticket_number, counter))
@@ -172,7 +176,14 @@ export function DisplayScreen({
       )
     : called
   return (
-    <main data-view={view} style={{ "--qpass-ticket-scale": displayOptions.fontPercent / 100 } as CSSProperties} className="qpass-tv-screen flex min-h-svh flex-col gap-3 px-4 py-4 landscape:md:h-dvh landscape:md:overflow-hidden landscape:md:px-[clamp(24px,2vw,32px)] landscape:md:py-6">
+    <main
+      data-view={view}
+      style={{
+        "--qpass-ticket-scale": displayOptions.fontPercent / 100,
+        "--qpass-counter-scale": displayOptions.counterFontPercent / 100,
+      } as CSSProperties}
+      className="qpass-tv-screen flex min-h-svh flex-col gap-3 px-4 py-4 landscape:md:h-dvh landscape:md:overflow-hidden landscape:md:px-[clamp(24px,2vw,32px)] landscape:md:py-6"
+    >
       {query.isError && !expired && (
         <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted p-4"
@@ -223,7 +234,7 @@ export function DisplayScreen({
         <p lang="my" className="leading-relaxed">
           {displayMessages.my.instruction}
         </p>
-        <div className="ml-auto flex min-w-0 flex-wrap items-center gap-1.5">
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
           <div
             className={`flex flex-wrap items-center gap-0.5 transition-opacity [&_button]:size-7 [&_button]:min-h-0 [&_button_svg]:size-3.5 duration-200 motion-reduce:transition-none ${controlsVisible ? "opacity-100" : "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100"}`}
           >
@@ -232,54 +243,50 @@ export function DisplayScreen({
                 {view === "queue" ? "Calling and serving" : "Waiting queue"}
               </a>
             </Button>
-            {view === "service" && (
-              <>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={muted ? "Enable sound" : "Mute sound"}
-                  title={muted ? "Enable sound" : "Mute sound"}
-                  aria-pressed={!muted}
-                  onClick={async () => {
-                    setControlError(undefined)
-                    if (!muted) {
-                      toggle()
-                      announcements.current?.clear()
-                      return
-                    }
-                    try {
-                      const unlock = chime.current?.unlock()
-                      if (usePreferences.getState().muted) toggle()
-                      announcements.current?.enqueue("Sound is on.")
-                      await unlock
-                    } catch {
-                      setControlError("Sound could not be enabled on this display.")
-                    }
-                  }}
-                >
-                  {muted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  disabled={muted}
-                  aria-label="Test sound"
-                  title={muted ? "Enable sound to run a test" : "Test sound"}
-                  onClick={async () => {
-                    setControlError(undefined)
-                    const audio = (soundCheck.current ??= new Audio("/sound-check.wav"))
-                    audio.currentTime = 0
-                    try {
-                      await audio.play()
-                    } catch {
-                      setControlError("Audio playback was blocked. Unmute this browser tab and check the TV output.")
-                    }
-                  }}
-                >
-                  <AudioLines aria-hidden="true" />
-                </Button>
-              </>
-            )}
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={muted ? "Enable sound" : "Mute sound"}
+              title={muted ? "Enable sound" : "Mute sound"}
+              aria-pressed={!muted}
+              onClick={async () => {
+                setControlError(undefined)
+                if (!muted) {
+                  toggle()
+                  announcements.current?.clear()
+                  return
+                }
+                try {
+                  const unlock = chime.current?.unlock()
+                  if (usePreferences.getState().muted) toggle()
+                  announcements.current?.enqueue("Sound is on.")
+                  await unlock
+                } catch {
+                  setControlError("Sound could not be enabled on this display.")
+                }
+              }}
+            >
+              {muted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={muted}
+              aria-label="Test sound"
+              title={muted ? "Enable sound to run a test" : "Test sound"}
+              onClick={async () => {
+                setControlError(undefined)
+                const audio = (soundCheck.current ??= new Audio("/sound-check.wav"))
+                audio.currentTime = 0
+                try {
+                  await audio.play()
+                } catch {
+                  setControlError("Audio playback was blocked. Unmute this browser tab and check the TV output.")
+                }
+              }}
+            >
+              <AudioLines aria-hidden="true" />
+            </Button>
             <Button
               variant="ghost"
               size="icon"
@@ -325,6 +332,12 @@ export function DisplayScreen({
             />
             {state && <DisplayClock timeZone={state.branch.timezone} />}
           </div>
+          <span
+            aria-hidden={!controlsVisible}
+            className={`shrink-0 border-l border-border pl-3 tabular-nums transition-opacity duration-200 motion-reduce:transition-none ${controlsVisible ? "opacity-100" : "opacity-0"}`}
+          >
+            <AppVersion />
+          </span>
         </div>
         {controlError && <p role="alert" className="w-full">{controlError}</p>}
       </footer>
@@ -389,10 +402,10 @@ function ActiveStage({
         {ticket.ticket_number}
       </strong>
       <span
-        className={`min-w-[3ch] max-w-[40%] shrink-0 rounded-md px-2 text-center font-semibold leading-tight tabular-nums ${calling ? "bg-primary-foreground/15" : "bg-muted"} ${spotlight ? "mr-3 text-[clamp(1.25rem,2.5vw,4rem)]" : "text-[clamp(1rem,1.35vw,2.5rem)]"}`}
+        className={`min-w-[3ch] max-w-[40%] shrink-0 rounded-md px-2 text-center font-semibold leading-tight tabular-nums ${calling ? "bg-primary-foreground/15" : "bg-muted"} ${spotlight ? "mr-3 qpass-counter-spotlight" : "qpass-counter"}`}
         title={ticket.counter_name ?? ticket.counter_code}
       >
-        <span className="block text-xs font-medium">Counter</span>
+        <span className="qpass-counter-label block font-medium">Counter</span>
         <span className="block truncate">{ticket.counter_code || ticket.counter_name || "—"}</span>
       </span>
     </li>
@@ -422,7 +435,7 @@ function ActiveStage({
         <QueueCarousel items={tickets} itemKey={(ticket) => ticket.id} renderItem={renderTicket}
           interval={(calling ? options.callingSeconds : options.servingSeconds) * 1000}
           maxColumns={options.columns} fontScale={options.fontPercent / 100}
-          heightScale={Math.max(options.cardHeightPercent, options.fontPercent) / 100} />
+          heightScale={Math.max(options.cardHeightPercent, options.fontPercent, options.counterFontPercent) / 100} />
       ) : (
         <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 rounded-lg bg-muted/40 px-3 py-2 text-muted-foreground">
           <span lang="my">{displayMessages.my[calling ? "noCalling" : "noServing"]}</span>
@@ -448,8 +461,9 @@ function WaitingRail({ tickets, total, columns, limit }: { tickets: WaitingTicke
   })
   return (
     <section className="qpass-tv-waiting flex min-h-0 min-w-0 flex-1 flex-col rounded-xl border border-border bg-card p-3">
-      <h1 className="flex min-w-0 shrink-0 items-center rounded-md bg-primary/10 px-3 text-[clamp(1.25rem,1.7vw,2.75rem)] font-semibold tracking-tight text-primary">
+      <h1 className="flex min-w-0 shrink-0 items-center gap-3 rounded-md bg-primary/10 px-3 text-[clamp(1.25rem,1.7vw,2.75rem)] font-semibold tracking-tight text-primary">
         <HeaderMarquee myanmar={displayMessages.my.upNext} english={displayMessages.en.upNext} />
+        <span className="shrink-0 rounded-md bg-primary/15 px-2 tabular-nums">{total}</span>
       </h1>
       {visible.length > 0 && (
         <div className="min-h-0 overflow-y-auto">

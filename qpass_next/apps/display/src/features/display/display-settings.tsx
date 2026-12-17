@@ -6,7 +6,9 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@qms/ui/c
 import { Input } from "@qms/ui/components/input"
 import { Settings } from "@qms/ui/components/display-control-icons"
 
-const defaults = { columns: 4, fontPercent: 100, waitingLimit: 10, cardHeightPercent: 100, callingSeconds: 8, servingSeconds: 10, neverSleep: false }
+const defaults = { columns: 4, fontPercent: 100, counterFontPercent: 100, waitingLimit: 10, cardHeightPercent: 100, callingSeconds: 8, servingSeconds: 10, neverSleep: false }
+const minFontPercent = 80
+const maxFontPercent = 160
 export type DisplayOptions = typeof defaults
 
 function inRange(value: unknown, min: number, max: number, fallback: number) {
@@ -14,10 +16,17 @@ function inRange(value: unknown, min: number, max: number, fallback: number) {
   return Number.isInteger(number) && number >= min && number <= max ? number : fallback
 }
 
+function parseFontPercent(value: number | undefined, fallback: number) {
+  return value !== undefined && Number.isInteger(value) && value >= minFontPercent
+    ? Math.min(value, maxFontPercent)
+    : fallback
+}
+
 function parseOptions(value: Partial<DisplayOptions>) {
   return {
     columns: inRange(value.columns, 1, 4, defaults.columns),
-    fontPercent: inRange(value.fontPercent, 80, 120, defaults.fontPercent),
+    fontPercent: parseFontPercent(value.fontPercent, defaults.fontPercent),
+    counterFontPercent: parseFontPercent(value.counterFontPercent, defaults.counterFontPercent),
     waitingLimit: inRange(value.waitingLimit, 1, 200, defaults.waitingLimit),
     cardHeightPercent: inRange(value.cardHeightPercent, 90, 140, defaults.cardHeightPercent),
     callingSeconds: inRange(value.callingSeconds, 4, 30, defaults.callingSeconds),
@@ -56,6 +65,7 @@ export function DisplaySettings({ options, save, view }: {
     save(parseOptions({
       columns: Number(data.get("columns")),
       fontPercent: Number(data.get("fontPercent")),
+      counterFontPercent: Number(data.get("counterFontPercent")),
       waitingLimit: view === "queue" ? Number(data.get("waitingLimit")) : options.waitingLimit,
       cardHeightPercent: view === "service" ? Number(data.get("cardHeightPercent")) : options.cardHeightPercent,
       callingSeconds: view === "service" ? Number(data.get("callingSeconds")) : options.callingSeconds,
@@ -81,7 +91,10 @@ export function DisplaySettings({ options, save, view }: {
               <Input name="columns" type="number" min={1} max={4} required defaultValue={options.columns} />
             </label>
             <label className="grid gap-1.5 text-sm">Ticket font size (%)
-              <Input name="fontPercent" type="number" min={80} max={120} required defaultValue={options.fontPercent} />
+              <Input name="fontPercent" type="number" min={minFontPercent} max={maxFontPercent} required defaultValue={options.fontPercent} />
+            </label>
+            <label className="grid gap-1.5 text-sm">Counter font size (%)
+              <Input name="counterFontPercent" type="number" min={minFontPercent} max={maxFontPercent} required defaultValue={options.counterFontPercent} />
             </label>
             {view === "queue" && (
               <label className="grid gap-1.5 text-sm">Waiting ticket limit

@@ -6,32 +6,22 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@qms/ui/c
 import { Input } from "@qms/ui/components/input"
 import { Settings } from "@qms/ui/components/display-control-icons"
 
-const minFontPercent = 80
-const maxFontPercent = 160
-const maxSlideSeconds = 60
 const defaults = { columns: 4, fontPercent: 100, counterFontPercent: 100, waitingLimit: 10, cardHeightPercent: 100, callingSeconds: 8, servingSeconds: 10, neverSleep: false }
 export type DisplayOptions = typeof defaults
 
-function inRange(value: unknown, min: number, max: number, fallback: number) {
-  const number = Number(value)
-  return Number.isInteger(number) && number >= min && number <= max ? number : fallback
-}
-
-function parseFontPercent(value: number | undefined, fallback: number) {
-  return value !== undefined && Number.isInteger(value) && value >= minFontPercent
-    ? Math.min(value, maxFontPercent)
-    : fallback
+function positiveInteger(value: number | undefined, fallback: number) {
+  return value !== undefined && Number.isSafeInteger(value) && value > 0 ? value : fallback
 }
 
 function parseOptions(value: Partial<DisplayOptions>) {
   return {
-    columns: inRange(value.columns, 1, 4, defaults.columns),
-    fontPercent: parseFontPercent(value.fontPercent, defaults.fontPercent),
-    counterFontPercent: parseFontPercent(value.counterFontPercent, defaults.counterFontPercent),
-    waitingLimit: inRange(value.waitingLimit, 1, 200, defaults.waitingLimit),
-    cardHeightPercent: inRange(value.cardHeightPercent, 90, 140, defaults.cardHeightPercent),
-    callingSeconds: inRange(value.callingSeconds, 4, maxSlideSeconds, defaults.callingSeconds),
-    servingSeconds: inRange(value.servingSeconds, 4, maxSlideSeconds, defaults.servingSeconds),
+    columns: positiveInteger(value.columns, defaults.columns),
+    fontPercent: positiveInteger(value.fontPercent, defaults.fontPercent),
+    counterFontPercent: positiveInteger(value.counterFontPercent, defaults.counterFontPercent),
+    waitingLimit: positiveInteger(value.waitingLimit, defaults.waitingLimit),
+    cardHeightPercent: positiveInteger(value.cardHeightPercent, defaults.cardHeightPercent),
+    callingSeconds: positiveInteger(value.callingSeconds, defaults.callingSeconds),
+    servingSeconds: positiveInteger(value.servingSeconds, defaults.servingSeconds),
     neverSleep: value.neverSleep === true,
   }
 }
@@ -89,29 +79,29 @@ export function DisplaySettings({ options, save, view }: {
         <form onSubmit={submit} className="mt-4 grid gap-4">
           <div className="grid grid-cols-2 gap-3">
             <label className="grid gap-1.5 text-sm">Maximum columns
-              <Input name="columns" type="number" min={1} max={4} required defaultValue={options.columns} />
+              <Input name="columns" type="number" min={1} required defaultValue={options.columns} />
             </label>
             <label className="grid gap-1.5 text-sm">Ticket font size (%)
-              <Input name="fontPercent" type="number" min={minFontPercent} max={maxFontPercent} required defaultValue={options.fontPercent} />
+              <Input name="fontPercent" type="number" min={1} required defaultValue={options.fontPercent} />
             </label>
             {view === "queue" && (
               <label className="grid gap-1.5 text-sm">Waiting ticket limit
                 <span lang="my">ပြသမည့် တန်းစီလက်မှတ် အရေအတွက်</span>
-                <Input name="waitingLimit" type="number" min={1} max={200} required defaultValue={options.waitingLimit} />
+                <Input name="waitingLimit" type="number" min={1} required defaultValue={options.waitingLimit} />
               </label>
             )}
             {view === "service" && <>
               <label className="grid gap-1.5 text-sm">Counter font size (%)
-                <Input name="counterFontPercent" type="number" min={minFontPercent} max={maxFontPercent} required defaultValue={options.counterFontPercent} />
+                <Input name="counterFontPercent" type="number" min={1} required defaultValue={options.counterFontPercent} />
               </label>
               <label className="grid gap-1.5 text-sm">Card height (%)
-                <Input name="cardHeightPercent" type="number" min={90} max={140} required defaultValue={options.cardHeightPercent} />
+                <Input name="cardHeightPercent" type="number" min={1} required defaultValue={options.cardHeightPercent} />
               </label>
               <label className="grid gap-1.5 text-sm">Calling slide (seconds)
-                <Input name="callingSeconds" type="number" min={4} max={maxSlideSeconds} required defaultValue={options.callingSeconds} />
+                <Input name="callingSeconds" type="number" min={1} required defaultValue={options.callingSeconds} />
               </label>
               <label className="grid gap-1.5 text-sm">Serving slide (seconds)
-                <Input name="servingSeconds" type="number" min={4} max={maxSlideSeconds} required defaultValue={options.servingSeconds} />
+                <Input name="servingSeconds" type="number" min={1} required defaultValue={options.servingSeconds} />
               </label>
             </>}
           </div>

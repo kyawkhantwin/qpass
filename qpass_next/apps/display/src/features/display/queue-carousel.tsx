@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 
+// Browsers store timeout delays as signed 32-bit milliseconds.
+const maxTimeout = 2_147_483_647
+
 function useCapacity(maxColumns: number, fontScale: number, heightScale: number) {
   const viewport = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ columns: 1, rows: 1 })
@@ -59,7 +62,17 @@ export function QueueCarousel<T>({
 
   useEffect(() => {
     if (!rotating) return
-    const timer = setInterval(() => {
+    let timer: number
+    let nextSlideAt = performance.now() + interval
+    function schedule() {
+      const remaining = Math.ceil(nextSlideAt - performance.now())
+      timer = window.setTimeout(advance, Math.min(maxTimeout, Math.max(0, remaining)))
+    }
+    function advance() {
+      if (performance.now() < nextSlideAt) {
+        schedule()
+        return
+      }
       const frame = currentSlide.current
       const wrap = frame.index >= frame.lastIndex
       setRotation((previous) => ({
@@ -68,8 +81,11 @@ export function QueueCarousel<T>({
         previous: frame.current,
         revision: previous.revision + 1,
       }))
-    }, interval)
-    return () => clearInterval(timer)
+      nextSlideAt = performance.now() + interval
+      schedule()
+    }
+    schedule()
+    return () => window.clearTimeout(timer)
   }, [interval, rotating])
 
   useEffect(() => {

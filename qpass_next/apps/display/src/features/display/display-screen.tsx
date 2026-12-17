@@ -1,6 +1,5 @@
 "use client"
 
-import { AppVersion } from "@qms/ui/components/app-version"
 import { version } from "../../../package.json"
 
 import { useEffect, useRef, useState, type CSSProperties } from "react"
@@ -333,7 +332,7 @@ export function DisplayScreen({
             />
             {state && <DisplayClock timeZone={state.branch.timezone} />}
           </div>
-          <AppVersion version={version} />
+          <span className="shrink-0 whitespace-nowrap tabular-nums">v {version}</span>
         </div>
         {controlError && <p role="alert" className="w-full">{controlError}</p>}
       </footer>

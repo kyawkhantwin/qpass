@@ -22,7 +22,7 @@ export function CredentialsForm({
   const form = useForm<Credentials>({ resolver, defaultValues: { username: "", password: "" } })
   const errors = form.formState.errors
   return (
-    <main className="grid min-h-svh place-items-center px-5 py-10">
+    <main className="grid min-h-[calc(100svh-var(--qpass-footer-height,0px))] place-items-center px-5 py-10">
       <div className="grid w-full max-w-md gap-6 rounded-xl border border-border bg-card p-6 text-card-foreground sm:p-8">
         <div className="grid gap-2">
           <p className="text-sm font-medium text-primary">QPass</p>

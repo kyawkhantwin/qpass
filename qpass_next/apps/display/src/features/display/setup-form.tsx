@@ -12,7 +12,7 @@ export function SetupForm({ destination }: { destination: "/" | "/queue" }) {
   const form = useForm({ resolver: zodResolver(displaySetupSchema), defaultValues: { code: "" } })
   const mutation = useMutation({ mutationFn: activateDisplay, gcTime: 0 })
   return (
-    <main className="qpass-tv-setup mx-auto grid min-h-svh max-w-lg content-center px-6 py-10">
+    <main className="qpass-tv-setup mx-auto grid min-h-[calc(100svh-var(--qpass-footer-height,0px))] max-w-lg content-center px-6 py-10">
       <Card>
         <CardHeader>
           <CardTitle className="text-3xl">Display setup</CardTitle>

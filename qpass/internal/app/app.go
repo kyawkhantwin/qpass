@@ -62,7 +62,7 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	tickets := realtime.NewTicketStore(cfg.WSTicketTTL, 10000)
 	publisher := realtime.Publisher{Hub: hub}
 
-	router := healthRouter(pool.Ping, &ready, cfg.QueryTimeout)
+	router := healthRouter(pool.Ping, &ready, cfg.QueryTimeout, cfg.Version)
 	guard := auth.Register(router, authentication, logger, cfg.QueryTimeout, cfg.MaxBodyBytes)
 
 	branch.Register(router, guard.Require, branch.Service{Repo: branch.Postgres{DB: pool}}, logger, cfg.MaxBodyBytes)

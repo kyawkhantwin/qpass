@@ -1,5 +1,6 @@
 import { QueryProvider } from "@qms/query/provider"
 import { AppThemeProvider } from "@qms/ui/components/app-theme-provider"
+import { version } from "../../package.json"
 import { Geist, Noto_Sans_Myanmar } from "next/font/google"
 import type { Metadata } from "next"
 import type { ReactNode } from "react"
@@ -14,7 +15,14 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <body className={`${geist.variable} ${myanmar.variable}`}>
         <QueryProvider>
-          <AppThemeProvider>{children}</AppThemeProvider>
+          <AppThemeProvider>
+            <div className="flex min-h-svh flex-col [--qpass-footer-height:2.5rem]">
+              <div className="flex-1">{children}</div>
+              <footer className="flex h-[var(--qpass-footer-height)] items-center justify-end border-t border-border px-4">
+                <span className="text-xs tabular-nums text-muted-foreground">App v{version}</span>
+              </footer>
+            </div>
+          </AppThemeProvider>
         </QueryProvider>
       </body>
     </html>

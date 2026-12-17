@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -33,14 +34,22 @@ func TestHealth(t *testing.T) {
 					return errors.New("database details")
 				}
 				return nil
-			}, &ready, time.Second)
+			}, &ready, time.Second, "1.5.0")
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, tc.path, nil))
 			if response.Code != tc.want {
 				t.Fatalf("status = %d, want %d", response.Code, tc.want)
 			}
-			if tc.want == 503 && response.Body.String() != "{\"status\":\"DOWN\"}" {
-				t.Fatalf("unexpected public response %s", response.Body.String())
+			if tc.want != 404 {
+				wantStatus := "UP"
+				if tc.want == 503 {
+					wantStatus = "DOWN"
+				}
+				var body map[string]string
+				if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil ||
+					len(body) != 2 || body["status"] != wantStatus || body["version"] != "1.5.0" {
+					t.Fatalf("unexpected public response %s", response.Body.String())
+				}
 			}
 		})
 	}

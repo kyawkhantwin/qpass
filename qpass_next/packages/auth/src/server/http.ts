@@ -39,6 +39,21 @@ export function failure(status: number, code: string, message: string) {
   return json({ success: false, error: { code, message } }, status)
 }
 
+export async function backendHealth() {
+  try {
+    const response = await fetch(configuredOrigin("INTERNAL_API_URL") + "/health/ready", {
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(4_000),
+    })
+    const payload: { version?: unknown } | null = await response.json()
+    const version = typeof payload?.version === "string" ? payload.version : undefined
+    return json({ status: response.ok ? "UP" : "DOWN", version }, response.ok ? 200 : 503)
+  } catch {
+    return json({ status: "DOWN" }, 503)
+  }
+}
+
 export function contentType(request: Request) {
   return request.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase()
 }

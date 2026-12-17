@@ -1,5 +1,6 @@
 import { SetupForm } from "@/features/display/setup-form"
 import { ThemeToggle } from "@qms/ui/components/theme-toggle"
+import { version } from "../../../package.json"
 
 export default async function SetupPage({
   searchParams,
@@ -8,11 +9,14 @@ export default async function SetupPage({
 }) {
   const { view } = await searchParams
   return (
-    <>
+    <div className="[--qpass-footer-height:2.5rem]">
       <div className="absolute right-4 top-4">
         <ThemeToggle />
       </div>
       <SetupForm destination={view === "queue" ? "/queue" : "/"} />
-    </>
+      <footer className="flex h-[var(--qpass-footer-height)] items-center justify-center border-t border-border px-4">
+        <span className="text-xs tabular-nums text-muted-foreground">App v{version}</span>
+      </footer>
+    </div>
   )
 }

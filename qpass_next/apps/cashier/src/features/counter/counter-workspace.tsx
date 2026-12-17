@@ -184,7 +184,7 @@ export function CounterWorkspace({ scope, csrf, endpoint }: { scope: string; csr
   })
 
   return (
-    <main className="mx-auto flex min-h-svh max-w-screen-2xl flex-col gap-4 px-4 py-3 sm:px-6 md:h-svh md:min-h-0 md:overflow-hidden">
+    <main className="mx-auto flex min-h-[calc(100svh-var(--qpass-footer-height))] max-w-screen-2xl flex-col gap-4 px-4 py-3 sm:px-6 md:h-[calc(100svh-var(--qpass-footer-height))] md:min-h-0 md:overflow-hidden">
       <header className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h1 className="text-lg font-semibold">

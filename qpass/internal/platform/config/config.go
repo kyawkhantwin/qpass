@@ -19,7 +19,7 @@ import (
 type Config struct {
 	Environment               string        `env:"APP_ENV" envDefault:"development"`
 	Name                      string        `env:"APP_NAME" envDefault:"qms-backend"`
-	Version                   string        `env:"APP_VERSION" envDefault:"dev"`
+	Version                   string        `env:"APP_VERSION" envDefault:"1.5.0"`
 	Host                      string        `env:"HTTP_HOST" envDefault:"127.0.0.1"`
 	Port                      uint16        `env:"HTTP_PORT" envDefault:"8080"`
 	ReadHeaderTimeout         time.Duration `env:"HTTP_READ_HEADER_TIMEOUT" envDefault:"5s"`

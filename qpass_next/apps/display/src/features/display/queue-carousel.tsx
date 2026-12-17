@@ -5,21 +5,27 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 // Browsers store timeout delays as signed 32-bit milliseconds.
 const maxTimeout = 2_147_483_647
 
-function useCapacity(maxColumns: number, fontScale: number, heightScale: number) {
+function useCapacity(maxColumns: number, heightScale: number) {
   const viewport = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ columns: 1, rows: 1 })
+  const probe = useRef<HTMLUListElement>(null)
+  const [size, setSize] = useState({ columns: 1, rows: 1, rowHeight: 0 })
   useEffect(() => {
     const element = viewport.current
-    if (!element) return
+    const sample = probe.current
+    if (!element || !sample) return
     function measure() {
-      if (!element) return
+      if (!element || !sample) return
       const css = getComputedStyle(element)
       const gap = parseFloat(css.getPropertyValue("--queue-gap"))
-      const width = parseFloat(css.getPropertyValue("--queue-card-width")) * Math.max(1, fontScale)
-      const height = parseFloat(css.getPropertyValue("--queue-card-height")) * heightScale
+      const width = Math.max(parseFloat(css.getPropertyValue("--queue-card-width")), Math.ceil(sample.getBoundingClientRect().width))
+      const rowHeight = Math.max(
+        Math.ceil(parseFloat(css.getPropertyValue("--queue-card-height")) * heightScale),
+        ...Array.from(sample.children, (card) => Math.ceil(card.getBoundingClientRect().height)),
+      )
       const columns = Math.max(1, Math.min(maxColumns, Math.floor((element.clientWidth + gap) / (width + gap))))
-      const rows = Math.max(1, Math.floor((element.clientHeight + gap) / (height + gap)))
-      setSize((previous) => previous.columns === columns && previous.rows === rows ? previous : { columns, rows })
+      const rows = Math.max(1, Math.floor((element.clientHeight + gap) / (rowHeight + gap)))
+      setSize((previous) => previous.columns === columns && previous.rows === rows && previous.rowHeight === rowHeight
+        ? previous : { columns, rows, rowHeight })
     }
     measure()
     if (typeof ResizeObserver === "undefined") {
@@ -28,23 +34,23 @@ function useCapacity(maxColumns: number, fontScale: number, heightScale: number)
     }
     const observer = new ResizeObserver(measure)
     observer.observe(element)
+    observer.observe(sample)
     return () => observer.disconnect()
-  }, [fontScale, heightScale, maxColumns])
-  return { viewport, ...size }
+  }, [heightScale, maxColumns])
+  return { viewport, probe, ...size }
 }
 
 export function QueueCarousel<T>({
-  items, itemKey, renderItem, interval, maxColumns, fontScale, heightScale,
+  items, itemKey, renderItem, interval, maxColumns, heightScale,
 }: {
   items: T[]
   itemKey: (item: T) => string
   renderItem: (item: T) => ReactNode
   interval: number
   maxColumns: number
-  fontScale: number
   heightScale: number
 }) {
-  const { viewport, columns, rows } = useCapacity(maxColumns, fontScale, heightScale)
+  const { viewport, probe, columns, rows, rowHeight } = useCapacity(maxColumns, heightScale)
   const perSlide = columns * rows
   const [rotation, setRotation] = useState<{ ids: string[]; index: number; previous?: string[]; revision: number }>({
     ids: [], index: 0, revision: 0,
@@ -112,7 +118,11 @@ export function QueueCarousel<T>({
 
   return (
     <div className="qpass-carousel-layout" style={{ "--queue-height-scale": heightScale } as CSSProperties}>
-      <div ref={viewport} className="qpass-carousel-viewport" style={{ "--queue-columns": columns } as CSSProperties}>
+      <div ref={viewport} className="qpass-carousel-viewport" style={{
+        "--queue-columns": columns,
+        "--queue-row-height": rowHeight > 0 ? `${rowHeight}px` : undefined,
+      } as CSSProperties}>
+        <ul ref={probe} aria-hidden="true" className="qpass-carousel-measure">{items.map(renderItem)}</ul>
         {previous && draw(previous, true)}
         {draw(current)}
       </div>

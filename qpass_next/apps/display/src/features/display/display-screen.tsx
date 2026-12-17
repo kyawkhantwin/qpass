@@ -377,35 +377,34 @@ function ActiveStage({
 }) {
   const hasTickets = tickets.length > 0
   const spotlight = calling && tickets.length === 1
-  const fontPercent = Math.max(options.fontPercent, options.counterFontPercent)
   const renderTicket = (ticket: ActiveTicket) => (
     <li
       key={ticket.id}
       className={
         ticket.ticket_number === highlighted
-          ? "flex min-w-0 items-center justify-between gap-2 rounded-lg border border-primary bg-primary text-primary-foreground ring-2 ring-inset ring-primary-foreground/50 px-2 py-1"
+          ? "flex min-w-0 flex-wrap items-center justify-between gap-x-2 rounded-lg border border-primary bg-primary text-primary-foreground ring-2 ring-inset ring-primary-foreground/50 px-2 py-1"
           : calling
-            ? "flex min-w-0 items-center justify-between gap-2 rounded-lg border border-primary bg-primary text-primary-foreground px-2 py-1"
-            : "flex min-w-0 items-center justify-between gap-2 rounded-lg border-b border-border px-2 py-1"
+            ? "flex min-w-0 flex-wrap items-center justify-between gap-x-2 rounded-lg border border-primary bg-primary text-primary-foreground px-2 py-1"
+            : "flex min-w-0 flex-wrap items-center justify-between gap-x-2 rounded-lg border-b border-border px-2 py-1"
       }
     >
       <strong
         className={
           spotlight
-            ? "pl-3 qpass-ticket-spotlight leading-none tracking-tight tabular-nums"
+            ? "pl-3 qpass-ticket-spotlight leading-none tracking-tight tabular-nums max-w-full [overflow-wrap:anywhere]"
             : calling
-            ? "qpass-ticket-calling leading-tight tabular-nums"
-            : "qpass-ticket-serving leading-tight tabular-nums"
+            ? "qpass-ticket-calling leading-tight tabular-nums max-w-full [overflow-wrap:anywhere]"
+            : "qpass-ticket-serving leading-tight tabular-nums max-w-full [overflow-wrap:anywhere]"
         }
       >
         {ticket.ticket_number}
       </strong>
       <span
-        className={`min-w-[3ch] max-w-[40%] shrink-0 rounded-md px-2 text-center font-semibold leading-tight tabular-nums ${calling ? "bg-primary-foreground/15" : "bg-muted"} ${spotlight ? "mr-3 qpass-counter-spotlight" : "qpass-counter"}`}
+        className={`min-w-0 max-w-full rounded-md px-2 text-center font-semibold leading-tight tabular-nums ${calling ? "bg-primary-foreground/15" : "bg-muted"} ${spotlight ? "qpass-counter-spotlight" : "qpass-counter"}`}
         title={ticket.counter_name ?? ticket.counter_code}
       >
         <span className="qpass-counter-label block font-medium">Counter</span>
-        <span className="block truncate">{ticket.counter_code || ticket.counter_name || "—"}</span>
+        <span className="block [overflow-wrap:anywhere]">{ticket.counter_code || ticket.counter_name || "—"}</span>
       </span>
     </li>
   )
@@ -429,12 +428,12 @@ function ActiveStage({
         </span>
       </h2>
       {spotlight ? (
-        <ul className="mt-2 grid min-h-0 flex-1 grid-cols-1">{tickets.map(renderTicket)}</ul>
+        <ul className="mt-2 grid min-h-0 flex-1 grid-cols-1 overflow-y-auto">{tickets.map(renderTicket)}</ul>
       ) : hasTickets ? (
         <QueueCarousel items={tickets} itemKey={(ticket) => ticket.id} renderItem={renderTicket}
           interval={(calling ? options.callingSeconds : options.servingSeconds) * 1000}
-          maxColumns={options.columns} fontScale={fontPercent / 100}
-          heightScale={Math.max(options.cardHeightPercent, fontPercent) / 100} />
+          maxColumns={options.columns}
+          heightScale={options.cardHeightPercent / 100} />
       ) : (
         <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 rounded-lg bg-muted/40 px-3 py-2 text-muted-foreground">
           <span lang="my">{displayMessages.my[calling ? "noCalling" : "noServing"]}</span>
@@ -447,6 +446,7 @@ function ActiveStage({
 
 function WaitingRail({ tickets, total, columns, limit }: { tickets: WaitingTicket[]; total: number; columns: number; limit: number }) {
   const visible = tickets.slice(0, limit)
+  const longestTicket = Math.max(1, ...visible.map((ticket) => ticket.ticket_number.length))
   const ranges = new Map<string, string[]>()
   for (const { ticket_number } of tickets.slice(visible.length)) {
     const prefix = ticket_number.replace(/\d+$/, "")
@@ -466,9 +466,9 @@ function WaitingRail({ tickets, total, columns, limit }: { tickets: WaitingTicke
       </h1>
       {visible.length > 0 && (
         <div className="min-h-0 overflow-y-auto">
-          <ul className="qpass-waiting-grid mt-2 grid gap-x-3 gap-y-1" style={{ "--queue-columns": columns } as CSSProperties}>
+          <ul className="qpass-waiting-grid mt-2 grid gap-x-3 gap-y-1 font-semibold tabular-nums" style={{ "--queue-columns": columns, "--qpass-ticket-length": longestTicket } as CSSProperties}>
             {visible.map((ticket) => (
-              <li key={ticket.ticket_number} className="qpass-ticket-waiting border-b border-border px-1 py-1 text-center leading-tight font-semibold tabular-nums">
+              <li key={ticket.ticket_number} className="qpass-ticket-waiting border-b border-border px-1 py-1 text-center leading-tight [overflow-wrap:anywhere]">
                 {ticket.ticket_number}
               </li>
             ))}

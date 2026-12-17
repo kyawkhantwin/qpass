@@ -47,9 +47,21 @@
   inset: 0;
   display: grid;
   grid-template-columns: repeat(var(--queue-columns), minmax(0, 1fr));
-  grid-auto-rows: calc(var(--queue-card-height) * var(--queue-height-scale, 1));
+  grid-auto-rows: var(--queue-row-height, calc(var(--queue-card-height) * var(--queue-height-scale, 1)));
   align-content: start;
   gap: var(--queue-gap);
+  overflow-y: auto;
+}
+
+.qpass-carousel-viewport > .qpass-carousel-measure {
+  inset: 0 auto auto 0;
+  right: auto;
+  bottom: auto;
+  width: max-content;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: auto;
+  visibility: hidden;
 }
 
 .qpass-carousel-footer {
@@ -102,7 +114,7 @@
 .qpass-ticket-spotlight { font-size: calc(clamp(2.5rem, 5.5vw, 8rem) * var(--qpass-ticket-scale, 1)); }
 .qpass-ticket-calling { font-size: calc(clamp(1.5rem, 2.2vw, 4rem) * var(--qpass-ticket-scale, 1)); }
 .qpass-ticket-serving { font-size: calc(clamp(1.375rem, 1.75vw, 3.5rem) * var(--qpass-ticket-scale, 1)); }
-.qpass-ticket-waiting { font-size: calc(clamp(24px, 2.1vw, 72px) * var(--qpass-ticket-scale, 1)); }
+.qpass-waiting-grid { font-size: calc(clamp(24px, 2.1vw, 72px) * var(--qpass-ticket-scale, 1)); }
 .qpass-counter { font-size: calc(clamp(1rem, 1.35vw, 2.5rem) * var(--qpass-counter-scale, 1)); }
 .qpass-counter-spotlight { font-size: calc(clamp(1.25rem, 2.5vw, 4rem) * var(--qpass-counter-scale, 1)); }
 .qpass-counter-label {
@@ -112,7 +124,9 @@
 }
 .qpass-waiting-grid {
   --waiting-cell: calc((100% + 12px) / var(--queue-columns) - 12px);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(130px, var(--waiting-cell))), 1fr));
+  --waiting-ticket-width: calc(var(--qpass-ticket-length, 6) * 0.8em + 8px);
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(130px, var(--waiting-cell), var(--waiting-ticket-width))), 1fr));
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -209,18 +223,18 @@
   .qpass-marquee-copy > span { margin-right: 12px; }
   .qpass-tv-screen ul { list-style: none; margin: 0; padding: 0; }
   .qpass-tv-stage > ul { display: grid; flex: 1; margin-top: 8px; }
-  .qpass-tv-stage li { min-width: 0; padding: 4px 8px; border-bottom: 1px solid var(--color-border); }
+  .qpass-tv-stage li { min-width: 0; flex-wrap: wrap; padding: 4px 8px; border-bottom: 1px solid var(--color-border); }
+  .qpass-tv-stage li > strong, .qpass-tv-stage li > span { max-width: 100%; overflow-wrap: anywhere; }
   .qpass-tv-stage[data-stage="calling"] li { background: var(--color-primary); color: var(--tv-on-primary); }
-  .qpass-tv-stage li > span { max-width: 40%; text-align: center; }
+  .qpass-tv-stage li > span { text-align: center; }
   .qpass-tv-stage li > span > span { display: block; overflow: hidden; text-overflow: ellipsis; }
   .qpass-ticket-spotlight { font-size: 5vw; }
-  .qpass-ticket-calling, .qpass-ticket-serving, .qpass-ticket-waiting { font-size: 2.2vw; }
+  .qpass-ticket-calling, .qpass-ticket-serving, .qpass-waiting-grid { font-size: 2.2vw; }
   .qpass-ticket-spotlight { font-size: calc(5vw * var(--qpass-ticket-scale, 1)); }
-  .qpass-ticket-calling, .qpass-ticket-serving, .qpass-ticket-waiting { font-size: calc(2.2vw * var(--qpass-ticket-scale, 1)); }
+  .qpass-ticket-calling, .qpass-ticket-serving, .qpass-waiting-grid { font-size: calc(2.2vw * var(--qpass-ticket-scale, 1)); }
   .qpass-tv-waiting > div { min-height: 0; overflow: auto; }
   .qpass-waiting-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
     grid-gap: 4px 12px;
   }
   .qpass-ticket-waiting { padding: 4px; text-align: center; border-bottom: 1px solid var(--color-border); }

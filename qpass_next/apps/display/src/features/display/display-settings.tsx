@@ -17,11 +17,17 @@ function inRange(value: unknown, min: number, max: number, fallback: number) {
   return Number.isInteger(number) && number >= min && number <= max ? number : fallback
 }
 
+function parseFontPercent(value: number | undefined, fallback: number) {
+  return value !== undefined && Number.isInteger(value) && value >= minFontPercent
+    ? Math.min(value, maxFontPercent)
+    : fallback
+}
+
 function parseOptions(value: Partial<DisplayOptions>) {
   return {
     columns: inRange(value.columns, 1, 4, defaults.columns),
-    fontPercent: inRange(value.fontPercent, minFontPercent, maxFontPercent, defaults.fontPercent),
-    counterFontPercent: inRange(value.counterFontPercent, minFontPercent, maxFontPercent, defaults.counterFontPercent),
+    fontPercent: parseFontPercent(value.fontPercent, defaults.fontPercent),
+    counterFontPercent: parseFontPercent(value.counterFontPercent, defaults.counterFontPercent),
     waitingLimit: inRange(value.waitingLimit, 1, 200, defaults.waitingLimit),
     cardHeightPercent: inRange(value.cardHeightPercent, 90, 140, defaults.cardHeightPercent),
     callingSeconds: inRange(value.callingSeconds, 4, maxSlideSeconds, defaults.callingSeconds),

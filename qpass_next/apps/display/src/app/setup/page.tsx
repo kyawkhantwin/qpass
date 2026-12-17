@@ -1,5 +1,6 @@
 import { SetupForm } from "@/features/display/setup-form"
 import { ThemeToggle } from "@qms/ui/components/theme-toggle"
+import { AppVersion } from "@qms/ui/components/app-version"
 import { version } from "../../../package.json"
 
 export default async function SetupPage({
@@ -15,7 +16,7 @@ export default async function SetupPage({
       </div>
       <SetupForm destination={view === "queue" ? "/queue" : "/"} />
       <footer className="flex h-[var(--qpass-footer-height)] items-center justify-center border-t border-border px-4">
-        <span className="text-xs tabular-nums text-muted-foreground">App v{version}</span>
+        <AppVersion version={version} />
       </footer>
     </div>
   )

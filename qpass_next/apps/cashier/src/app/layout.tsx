@@ -1,5 +1,6 @@
 import { QueryProvider } from "@qms/query/provider"
 import { AppThemeProvider } from "@qms/ui/components/app-theme-provider"
+import { AppVersion } from "@qms/ui/components/app-version"
 import { version } from "../../package.json"
 import { Geist, Noto_Sans_Myanmar } from "next/font/google"
 import type { Metadata } from "next"
@@ -19,7 +20,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <div className="flex min-h-svh flex-col [--qpass-footer-height:2.5rem]">
               <div className="flex-1">{children}</div>
               <footer className="flex h-[var(--qpass-footer-height)] items-center justify-end border-t border-border px-4">
-                <span className="text-xs tabular-nums text-muted-foreground">App v{version}</span>
+                <AppVersion version={version} />
               </footer>
             </div>
           </AppThemeProvider>

@@ -332,7 +332,10 @@ export function DisplayScreen({
             />
             {state && <DisplayClock timeZone={state.branch.timezone} />}
           </div>
-          <span className="shrink-0 whitespace-nowrap tabular-nums">v {version}</span>
+          <span className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap tabular-nums">
+            <span aria-hidden="true" className="text-border">|</span>
+            v{version}
+          </span>
         </div>
         {controlError && <p role="alert" className="w-full">{controlError}</p>}
       </footer>

@@ -15,7 +15,7 @@ export default async function SetupPage({
       </div>
       <SetupForm destination={view === "queue" ? "/queue" : "/"} />
       <footer className="flex h-[var(--qpass-footer-height)] items-center justify-center border-t border-border px-4">
-        <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">v {version}</span>
+        <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">v{version}</span>
       </footer>
     </div>
   )

@@ -17,6 +17,7 @@ type Client struct {
 	Send      chan []byte
 	Conn      *websocket.Conn
 	cancel    context.CancelFunc
+	onSlow    func()
 	closeOnce sync.Once
 }
 
@@ -103,6 +104,9 @@ func (h *Hub) Broadcast(room string, payload []byte) {
 
 	for _, c := range slow {
 		h.Unregister(c)
+		if c.onSlow != nil {
+			c.onSlow()
+		}
 		if c.cancel != nil {
 			c.cancel()
 		}

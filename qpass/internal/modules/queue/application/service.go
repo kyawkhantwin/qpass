@@ -41,6 +41,9 @@ func (s Service) now() time.Time {
 func (s Service) publish(ctx context.Context, note QueueNotification) {
 	fields := []slog.Attr{
 		slog.String("audit_event_id", note.EventID),
+		slog.Int64("branch_revision", note.BranchRevision),
+		slog.String("request_id", note.RequestID),
+		slog.String("counter_id", note.Data.CounterID),
 		slog.String("resource_id", note.Data.TicketID),
 		slog.String("resource_branch_id", note.BranchID),
 		slog.String("resource_type", "ticket"),
@@ -52,11 +55,13 @@ func (s Service) publish(ctx context.Context, note QueueNotification) {
 	if s.Publisher == nil {
 		return
 	}
-	if err := s.Publisher.Publish(ctx, note); err != nil && s.Logger != nil {
+	if err := s.Publisher.Publish(ctx, note); err != nil {
 		observability.Log(ctx, s.Logger, slog.LevelError, "queue.notification.failed", "Committed queue change could not be published",
 			append(fields, slog.String("outcome", "PARTIAL_SUCCESS"), slog.String("stage", "REALTIME_PUBLISH"),
 				slog.Attr{Key: "diagnostic", Value: slog.GroupValue(observability.ErrorFields(err)...)})...)
+		return
 	}
+	observability.Log(ctx, s.Logger, slog.LevelDebug, "queue.notification.published", "Queue event published", fields...)
 }
 
 func (s Service) GenerateTicket(ctx context.Context, actor identity.Principal, requestedBranch, serviceID, requestID string, priority int) (GenerateResult, error) {
@@ -172,18 +177,24 @@ func (s Service) GenerateTicket(ctx context.Context, actor identity.Principal, r
 	}
 	if result.Created {
 		s.publish(ctx, QueueNotification{
-			EventID:       event.ID,
-			Type:          "queue.ticket.created",
-			BranchID:      branchID,
-			OccurredAt:    event.CreatedAt,
-			DisplayPublic: true,
+			EventID:        event.ID,
+			BranchRevision: event.BranchRevision,
+			RequestID:      event.RequestID,
+			Type:           "queue.ticket.created",
+			BranchID:       branchID,
+			OccurredAt:     event.CreatedAt,
+			DisplayPublic:  true,
 			Data: NotificationData{
-				TicketID:      result.Ticket.ID,
-				TicketNumber:  result.Ticket.TicketNumber,
-				Status:        result.Ticket.Status,
-				ServiceID:     result.Ticket.ServiceID,
-				ServiceName:   result.Ticket.ServiceName,
-				ServiceNameMM: result.Ticket.ServiceNameMM,
+				TicketID:       result.Ticket.ID,
+				BusinessDate:   result.Ticket.BusinessDate,
+				QueuedAt:       &result.Ticket.QueuedAt,
+				Priority:       result.Ticket.Priority,
+				PreviousStatus: "",
+				TicketNumber:   result.Ticket.TicketNumber,
+				Status:         result.Ticket.Status,
+				ServiceID:      result.Ticket.ServiceID,
+				ServiceName:    result.Ticket.ServiceName,
+				ServiceNameMM:  result.Ticket.ServiceNameMM,
 			},
 		})
 	}
@@ -286,21 +297,27 @@ func (s Service) CallNext(ctx context.Context, actor identity.Principal, request
 
 	if out.Ticket != nil {
 		s.publish(ctx, QueueNotification{
-			EventID:       event.ID,
-			Type:          "queue.ticket.called",
-			BranchID:      branchID,
-			OccurredAt:    event.CreatedAt,
-			DisplayPublic: true,
+			EventID:        event.ID,
+			BranchRevision: event.BranchRevision,
+			RequestID:      event.RequestID,
+			Type:           "queue.ticket.called",
+			BranchID:       branchID,
+			OccurredAt:     event.CreatedAt,
+			DisplayPublic:  true,
 			Data: NotificationData{
-				TicketID:      out.Ticket.ID,
-				TicketNumber:  out.Ticket.TicketNumber,
-				Status:        out.Ticket.Status,
-				ServiceID:     out.Ticket.ServiceID,
-				ServiceName:   out.Ticket.ServiceName,
-				ServiceNameMM: out.Ticket.ServiceNameMM,
-				CounterID:     counter.ID,
-				CounterCode:   counter.Code,
-				CounterName:   counter.Name,
+				TicketID:       out.Ticket.ID,
+				BusinessDate:   out.Ticket.BusinessDate,
+				QueuedAt:       &out.Ticket.QueuedAt,
+				Priority:       out.Ticket.Priority,
+				PreviousStatus: domain.StatusWaiting,
+				TicketNumber:   out.Ticket.TicketNumber,
+				Status:         out.Ticket.Status,
+				ServiceID:      out.Ticket.ServiceID,
+				ServiceName:    out.Ticket.ServiceName,
+				ServiceNameMM:  out.Ticket.ServiceNameMM,
+				CounterID:      counter.ID,
+				CounterCode:    counter.Code,
+				CounterName:    counter.Name,
 			},
 		})
 	}
@@ -347,6 +364,7 @@ func (s Service) operateCounterTicket(
 	reqID := ensureRequestID(requestID)
 
 	var updated domain.Ticket
+	var previousStatus domain.TicketStatus
 	var event domain.Event
 	var counter CounterState
 
@@ -365,6 +383,7 @@ func (s Service) operateCounterTicket(
 		if requireOwnCounter && (ticket.CounterID == nil || *ticket.CounterID != counter.ID) {
 			return apperror.Forbidden("Ticket is not assigned to your counter.")
 		}
+		previousStatus = ticket.Status
 		nextStatus, ok := domain.NextStatus(ticket.Status, action)
 		if !ok {
 			return apperror.Conflict("INVALID_TICKET_TRANSITION", "Invalid ticket state transition.")
@@ -417,21 +436,27 @@ func (s Service) operateCounterTicket(
 	}
 
 	s.publish(ctx, QueueNotification{
-		EventID:       event.ID,
-		Type:          notificationType,
-		BranchID:      branchID,
-		OccurredAt:    event.CreatedAt,
-		DisplayPublic: displayPublic,
+		EventID:        event.ID,
+		BranchRevision: event.BranchRevision,
+		RequestID:      event.RequestID,
+		Type:           notificationType,
+		BranchID:       branchID,
+		OccurredAt:     event.CreatedAt,
+		DisplayPublic:  displayPublic,
 		Data: NotificationData{
-			TicketID:      updated.ID,
-			TicketNumber:  updated.TicketNumber,
-			Status:        updated.Status,
-			ServiceID:     updated.ServiceID,
-			ServiceName:   updated.ServiceName,
-			ServiceNameMM: updated.ServiceNameMM,
-			CounterID:     counter.ID,
-			CounterCode:   counter.Code,
-			CounterName:   counter.Name,
+			TicketID:       updated.ID,
+			BusinessDate:   updated.BusinessDate,
+			QueuedAt:       &updated.QueuedAt,
+			Priority:       updated.Priority,
+			PreviousStatus: previousStatus,
+			TicketNumber:   updated.TicketNumber,
+			Status:         updated.Status,
+			ServiceID:      updated.ServiceID,
+			ServiceName:    updated.ServiceName,
+			ServiceNameMM:  updated.ServiceNameMM,
+			CounterID:      counter.ID,
+			CounterCode:    counter.Code,
+			CounterName:    counter.Name,
 		},
 	})
 	return updated, nil
@@ -448,6 +473,7 @@ func (s Service) Transfer(ctx context.Context, actor identity.Principal, ticketI
 	reqID := ensureRequestID(requestID)
 
 	var updated domain.Ticket
+	var previousStatus domain.TicketStatus
 	var event domain.Event
 	var fromServiceID string
 	var counter CounterState
@@ -468,6 +494,7 @@ func (s Service) Transfer(ctx context.Context, actor identity.Principal, ticketI
 			(ticket.CounterID == nil || *ticket.CounterID != counter.ID) {
 			return apperror.Forbidden("Active ticket is assigned to another counter.")
 		}
+		previousStatus = ticket.Status
 		nextStatus, ok := domain.NextStatus(ticket.Status, domain.ActionTransfer)
 		if !ok {
 			return apperror.Conflict("INVALID_TICKET_TRANSITION", "Ticket cannot be transferred in its current state.")
@@ -528,23 +555,29 @@ func (s Service) Transfer(ctx context.Context, actor identity.Principal, ticketI
 	}
 
 	s.publish(ctx, QueueNotification{
-		EventID:       event.ID,
-		Type:          "queue.ticket.transferred",
-		BranchID:      branchID,
-		OccurredAt:    event.CreatedAt,
-		DisplayPublic: true,
+		EventID:        event.ID,
+		BranchRevision: event.BranchRevision,
+		RequestID:      event.RequestID,
+		Type:           "queue.ticket.transferred",
+		BranchID:       branchID,
+		OccurredAt:     event.CreatedAt,
+		DisplayPublic:  true,
 		Data: NotificationData{
-			TicketID:      updated.ID,
-			TicketNumber:  updated.TicketNumber,
-			Status:        updated.Status,
-			ServiceID:     updated.ServiceID,
-			ServiceName:   updated.ServiceName,
-			ServiceNameMM: updated.ServiceNameMM,
-			CounterID:     counter.ID,
-			CounterCode:   counter.Code,
-			CounterName:   counter.Name,
-			FromServiceID: fromServiceID,
-			ToServiceID:   targetServiceID,
+			TicketID:       updated.ID,
+			BusinessDate:   updated.BusinessDate,
+			QueuedAt:       &updated.QueuedAt,
+			Priority:       updated.Priority,
+			PreviousStatus: previousStatus,
+			TicketNumber:   updated.TicketNumber,
+			Status:         updated.Status,
+			ServiceID:      updated.ServiceID,
+			ServiceName:    updated.ServiceName,
+			ServiceNameMM:  updated.ServiceNameMM,
+			CounterID:      counter.ID,
+			CounterCode:    counter.Code,
+			CounterName:    counter.Name,
+			FromServiceID:  fromServiceID,
+			ToServiceID:    targetServiceID,
 		},
 	})
 	return updated, nil
@@ -558,6 +591,7 @@ func (s Service) Cancel(ctx context.Context, actor identity.Principal, requested
 	reqID := ensureRequestID(requestID)
 
 	var updated domain.Ticket
+	var previousStatus domain.TicketStatus
 	var event domain.Event
 
 	err = s.Repo.WithinTransaction(ctx, func(tx TxRepository) error {
@@ -565,6 +599,7 @@ func (s Service) Cancel(ctx context.Context, actor identity.Principal, requested
 		if err != nil {
 			return err
 		}
+		previousStatus = ticket.Status
 		nextStatus, ok := domain.NextStatus(ticket.Status, domain.ActionCancel)
 		if !ok {
 			return apperror.Conflict("INVALID_TICKET_TRANSITION", "Ticket cannot be cancelled in its current state.")
@@ -609,18 +644,24 @@ func (s Service) Cancel(ctx context.Context, actor identity.Principal, requested
 	}
 
 	s.publish(ctx, QueueNotification{
-		EventID:       event.ID,
-		Type:          "queue.ticket.cancelled",
-		BranchID:      branchID,
-		OccurredAt:    event.CreatedAt,
-		DisplayPublic: true,
+		EventID:        event.ID,
+		BranchRevision: event.BranchRevision,
+		RequestID:      event.RequestID,
+		Type:           "queue.ticket.cancelled",
+		BranchID:       branchID,
+		OccurredAt:     event.CreatedAt,
+		DisplayPublic:  true,
 		Data: NotificationData{
-			TicketID:      updated.ID,
-			TicketNumber:  updated.TicketNumber,
-			Status:        updated.Status,
-			ServiceID:     updated.ServiceID,
-			ServiceName:   updated.ServiceName,
-			ServiceNameMM: updated.ServiceNameMM,
+			TicketID:       updated.ID,
+			BusinessDate:   updated.BusinessDate,
+			QueuedAt:       &updated.QueuedAt,
+			Priority:       updated.Priority,
+			PreviousStatus: previousStatus,
+			TicketNumber:   updated.TicketNumber,
+			Status:         updated.Status,
+			ServiceID:      updated.ServiceID,
+			ServiceName:    updated.ServiceName,
+			ServiceNameMM:  updated.ServiceNameMM,
 		},
 	})
 	return updated, nil

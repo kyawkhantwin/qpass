@@ -3,6 +3,9 @@
 import { version } from "../../../package.json"
 
 import { useEffect, useRef, useState, type CSSProperties } from "react"
+import { flushSync } from "react-dom"
+import { mergeTicketEvent, projectTickets, type TicketEvent } from "./live-tickets"
+import { createSnapshotRefresh } from "./snapshot-refresh"
 import { QueueCarousel } from "./queue-carousel"
 import { DisplaySettings, useDisplayOptions, type DisplayOptions } from "./display-settings"
 import { displayMessages } from "./display-messages"
@@ -40,14 +43,28 @@ export function DisplayScreen({
   const soundCheck = useRef<HTMLAudioElement | null>(null)
   const [controlError, setControlError] = useState<string>()
   const [controlsVisible, setControlsVisible] = useState(true)
-  const [latestCall, setLatestCall] = useState<{ number: string; highlighted: boolean }>()
+  const [events, setEvents] = useState<TicketEvent[]>([])
+  const [latestCall, setLatestCall] = useState<{ id: string; eventId: string; revision?: number }>()
+  const [announcing, setAnnouncing] = useState<{ id: string; number: string; counter: string }>()
   const muted = usePreferences((state) => state.muted)
   const toggle = usePreferences((state) => state.toggle)
   const connectionStatus = useRealtimeStatus((state) => state.status)
   const connected = connectionStatus === "CONNECTED"
+  const queryKey = ["display", branchId]
   const query = useQuery({
-    queryKey: ["display", branchId],
-    queryFn: ({ signal }) => displayState(signal),
+    queryKey,
+    queryFn: async ({ signal }) => {
+      const startedAt = performance.now()
+      try {
+        const snapshot = await displayState(signal)
+        console.debug("display.snapshot.received", { branchId, revision: snapshot.data.branch_revision, durationMs: performance.now() - startedAt })
+        const current = client.getQueryData<Awaited<ReturnType<typeof displayState>>>(queryKey)
+        return current && (current.data.branch_revision ?? 0) > (snapshot.data.branch_revision ?? 0) ? current : snapshot
+      } catch (error) {
+        console.warn("display.snapshot.failed", { branchId, durationMs: performance.now() - startedAt, status: error instanceof ApiError ? error.status : undefined })
+        throw error
+      }
+    },
     refetchInterval: (query) =>
       query.state.error instanceof ApiError && query.state.error.status === 401
         ? false
@@ -126,55 +143,106 @@ export function DisplayScreen({
 
   useEffect(() => {
     if (!endpoint || expired) return
-    let refresh: ReturnType<typeof setTimeout> | undefined
-    let highlight: ReturnType<typeof setTimeout> | undefined
-    function reconcile() {
-      if (refresh) return
-      refresh = setTimeout(() => {
-        refresh = undefined
-        void client.invalidateQueries({ queryKey: ["display", branchId] })
-      }, 150)
-    }
+    const queryKey = ["display", branchId]
+    const lastEventByTicket = new Map<string, number>()
+    const refresh = createSnapshotRefresh(() => {
+      // A boot, polling, or focus request may already have begun before the event.
+      if (client.isFetching({ queryKey })) refresh.request()
+      return client.invalidateQueries({ queryKey }, { cancelRefetch: false })
+    })
     const connection = createRealtimeConnection({
       branchId,
       websocketUrl: endpoint,
       issueTicket: (signal) => issueRealtimeTicket(csrf, signal),
       onStatus(status) {
+        console.debug("display.realtime.status", { branchId, status })
         setRealtimeStatus(status)
-        if (status === "CONNECTED") reconcile()
+        if (status === "CONNECTED") refresh.request()
+        else announcements.current?.clear()
       },
       onEvent(event) {
-        reconcile()
+        const snapshot = client.getQueryData<Awaited<ReturnType<typeof displayState>>>(queryKey)?.data
+        const snapshotRevision = snapshot?.branch_revision ?? 0
+        const revision = event.branch_revision
+        const { ticket_id: id, ticket_number: number, business_date: date } = event.data
+        const details = { branchId, eventId: event.event_id, ticketId: id, counterId: event.data.counter_id, revision, occurredAt: event.occurred_at }
+        console.debug("display.event.received", details)
+        refresh.request()
+        if (date && snapshot && date < snapshot.business_date) return
+
+        if (revision !== undefined) {
+          setEvents((previous) => mergeTicketEvent(previous, { ...event, branch_revision: revision }, snapshotRevision))
+          const previous = lastEventByTicket.get(id) ?? 0
+          if (revision <= previous) {
+            console.debug("display.event.stale", details)
+            return
+          }
+          lastEventByTicket.delete(id)
+          lastEventByTicket.set(id, revision)
+          if (lastEventByTicket.size > 512) {
+            const oldest = lastEventByTicket.keys().next()
+            if (!oldest.done) lastEventByTicket.delete(oldest.value)
+          }
+        }
         if (event.type !== "queue.ticket.called" && event.type !== "queue.ticket.recalled") return
+
+        // Keep call ordering independent of the snapshot: a snapshot can include a
+        // call before its notification arrives, and the notification still owns audio.
+        if (revision !== undefined && revision <= snapshotRevision &&
+            !snapshot?.active_calls.some((ticket) => ticket.id === id && ticket.status === "CALLED")) {
+          console.debug("display.call.superseded", details)
+          return
+        }
         if (view === "service") {
-          setLatestCall({ number: event.data.ticket_number, highlighted: true })
-          clearTimeout(highlight)
-          highlight = setTimeout(() => setLatestCall((call) => call && { ...call, highlighted: false }), 10_000)
+          setLatestCall((previous) => previous && revision !== undefined && (previous.revision ?? 0) > revision
+            ? previous : { id, eventId: event.event_id, revision })
         }
         const counter = event.data.counter_code || event.data.counter_name
         if (!counter) return
-        announcements.current?.enqueue(ticketAnnouncement(event.data.ticket_number, counter))
+        announcements.current?.enqueue(ticketAnnouncement(number, counter), {
+          beforeSpeak() {
+            // The announcement tile must commit before the browser starts speech.
+            if (view === "service") flushSync(() => setAnnouncing({ id, number, counter }))
+            console.debug("display.audio.started", details)
+          },
+          afterSpeak() {
+            setAnnouncing(undefined)
+            console.debug("display.audio.finished", details)
+          },
+        })
       },
     })
     connection.start()
     return () => {
+      refresh.dispose()
       connection.stop()
-      clearTimeout(refresh)
-      clearTimeout(highlight)
       announcements.current?.clear()
     }
   }, [branchId, client, csrf, endpoint, expired, view])
 
   const state = expired ? undefined : query.data?.data
-  const active = state?.active_calls ?? []
+  const liveEvents = expired ? [] : events.filter((event) => event.branch_id === branchId)
+  const { active, waiting, totalWaiting, gap } = projectTickets(state, liveEvents)
+  const snapshotRevision = state?.branch_revision
+  useEffect(() => {
+    if (snapshotRevision === undefined) return
+    setEvents((previous) => {
+      const remaining = previous.filter((event) => event.branch_id === branchId && event.branch_revision > snapshotRevision)
+      return remaining.length === previous.length ? previous : remaining
+    })
+  }, [branchId, snapshotRevision])
+  useEffect(() => {
+    if (gap) console.warn("display.event.revision_gap", { branchId, snapshotRevision })
+  }, [branchId, gap, snapshotRevision])
+
   const called = active.filter((ticket) => ticket.status === "CALLED")
-  const serving = active.filter((ticket) => ticket.status === "SERVING")
-  const orderedCalls = latestCall?.number
-    ? [...called].sort(
-        (a, b) =>
-          Number(b.ticket_number === latestCall.number) - Number(a.ticket_number === latestCall.number),
-      )
+  const serving = active.filter((ticket) => ticket.status === "SERVING").sort((a, b) =>
+    Date.parse(b.started_at ?? "") - Date.parse(a.started_at ?? ""),
+  )
+  const orderedCalls = latestCall
+    ? [...called].sort((a, b) => Number(b.id === latestCall.id) - Number(a.id === latestCall.id))
     : called
+  const ready = Boolean(state || liveEvents.length)
   return (
     <main
       data-view={view}
@@ -195,23 +263,31 @@ export function DisplayScreen({
               : "Queue data could not be loaded. Check the network connection and try again."}
           </p>
           {!state && (
-            <Button variant="outline" onClick={() => void query.refetch()}>
+            <Button variant="outline" onClick={() => void query.refetch({ cancelRefetch: false })}>
               Try again
             </Button>
           )}
         </div>
       )}
-      {state ? view === "queue" ? (
-        <WaitingRail tickets={state.waiting_tickets} total={state.total_waiting} columns={displayOptions.columns} limit={displayOptions.waitingLimit} />
+      {view === "service" && announcing && !expired && (
+        <section aria-label="Now announcing" className="flex shrink-0 flex-wrap items-center gap-x-4 rounded-lg border border-primary bg-primary px-4 py-2 text-primary-foreground">
+          <h2 className="font-semibold">Now announcing</h2>
+          <strong className="qpass-ticket-calling tabular-nums">{announcing.number}</strong>
+          <span className="qpass-counter">{/^counter\b/i.test(announcing.counter) ? announcing.counter : "Counter " + announcing.counter}</span>
+        </section>
+      )}
+      {ready ? view === "queue" ? (
+        <WaitingRail tickets={waiting} total={totalWaiting} columns={displayOptions.columns} limit={displayOptions.waitingLimit} />
       ) : (
         <div className="qpass-tv-active grid min-h-0 min-w-0 flex-1 gap-3 landscape:md:grid-rows-2">
           <ActiveStage
             tickets={orderedCalls}
             options={displayOptions}
             calling
-            highlighted={latestCall?.highlighted ? latestCall.number : undefined}
+            highlighted={announcing?.id}
+            pageKey={orderedCalls[0]?.id === latestCall?.id ? latestCall?.eventId : orderedCalls[0]?.id}
           />
-          <ActiveStage tickets={serving} options={displayOptions} />
+          <ActiveStage tickets={serving} options={displayOptions} pageKey={serving[0]?.id} />
         </div>
       ) : (
         <section className="grid flex-1 place-content-center text-center">
@@ -344,7 +420,7 @@ export function DisplayScreen({
 }
 
 type DisplayState = Awaited<ReturnType<typeof displayState>>["data"]
-type ActiveTicket = DisplayState["active_calls"][number]
+type ActiveTicket = ReturnType<typeof projectTickets>["active"][number]
 type WaitingTicket = DisplayState["waiting_tickets"][number]
 
 function HeaderMarquee({ english, myanmar }: { english: string; myanmar: string }) {
@@ -369,11 +445,13 @@ function ActiveStage({
   options,
   calling = false,
   highlighted,
+  pageKey,
 }: {
   tickets: ActiveTicket[]
   options: DisplayOptions
   calling?: boolean
   highlighted?: string
+  pageKey?: string
 }) {
   const hasTickets = tickets.length > 0
   const spotlight = calling && tickets.length === 1
@@ -381,7 +459,7 @@ function ActiveStage({
     <li
       key={ticket.id}
       className={
-        ticket.ticket_number === highlighted
+        ticket.id === highlighted
           ? "flex min-w-0 flex-wrap items-center justify-between gap-x-2 rounded-lg border border-primary bg-primary text-primary-foreground ring-2 ring-inset ring-primary-foreground/50 px-2 py-1"
           : calling
             ? "flex min-w-0 flex-wrap items-center justify-between gap-x-2 rounded-lg border border-primary bg-primary text-primary-foreground px-2 py-1"
@@ -430,7 +508,8 @@ function ActiveStage({
       {spotlight ? (
         <ul className="mt-2 grid min-h-0 flex-1 grid-cols-1 overflow-y-auto">{tickets.map(renderTicket)}</ul>
       ) : hasTickets ? (
-        <QueueCarousel items={tickets} itemKey={(ticket) => ticket.id} renderItem={renderTicket}
+        <QueueCarousel key={pageKey}
+          items={tickets} itemKey={(ticket) => ticket.id} renderItem={renderTicket}
           interval={(calling ? options.callingSeconds : options.servingSeconds) * 1000}
           maxColumns={options.columns}
           heightScale={options.cardHeightPercent / 100} />
@@ -468,7 +547,7 @@ function WaitingRail({ tickets, total, columns, limit }: { tickets: WaitingTicke
         <div className="min-h-0 overflow-y-auto">
           <ul className="qpass-waiting-grid mt-2 grid gap-x-3 gap-y-1 font-semibold tabular-nums" style={{ "--queue-columns": columns, "--qpass-ticket-length": longestTicket } as CSSProperties}>
             {visible.map((ticket) => (
-              <li key={ticket.ticket_number} className="qpass-ticket-waiting border-b border-border px-1 py-1 text-center leading-tight [overflow-wrap:anywhere]">
+              <li key={ticket.id ?? ticket.ticket_number} className="qpass-ticket-waiting border-b border-border px-1 py-1 text-center leading-tight [overflow-wrap:anywhere]">
                 {ticket.ticket_number}
               </li>
             ))}

@@ -17,16 +17,23 @@ Point DNS `A`/`AAAA` records for all four hostnames to the server before issuing
 
 `.env` is configured to pull:
 
-- `register.utsmyanmar.com/qpass-backend:1.0.0`
-- `register.utsmyanmar.com/qpass-admin:1.0.0`
-- `register.utsmyanmar.com/qpass-cashier:1.0.0`
-- `register.utsmyanmar.com/qpass-display:1.0.0`
+- `register.utsmyanmar.com/qpass-backend:1.6.0`
+- `register.utsmyanmar.com/qpass-admin:1.6.0`
+- `register.utsmyanmar.com/qpass-cashier:1.6.0`
+- `register.utsmyanmar.com/qpass-display:1.6.0`
 
-If `qpass-backend:1.0.0` has not yet been pushed to `register.utsmyanmar.com`, build and push it from the repository root (`qpass/`):
+Build and publish the release from the repository root:
 
 ```sh
-docker build --platform linux/amd64 -t register.utsmyanmar.com/qpass-backend:1.0.0 ./qpass
-docker push register.utsmyanmar.com/qpass-backend:1.0.0
+docker build --platform linux/amd64 -t register.utsmyanmar.com/qpass-backend:1.6.0 ./qpass
+docker push register.utsmyanmar.com/qpass-backend:1.6.0
+
+for app in admin cashier display; do
+  docker build --platform linux/amd64 -f qpass_next/deploy/Dockerfile \
+    --build-arg APP_NAME="$app" \
+    -t "register.utsmyanmar.com/qpass-$app:1.6.0" ./qpass_next
+  docker push "register.utsmyanmar.com/qpass-$app:1.6.0"
+done
 ```
 
 ## Server setup

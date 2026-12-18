@@ -9,6 +9,9 @@ test("speaks calls in sequence and clears queued audio on mute", (context) => {
   let chimes = 0
   let cancelled = 0
   let muted = false
+  let visibleTicket
+  const visibleDuringSpeech = []
+  let errors = 0
   globalThis.SpeechSynthesisUtterance = class {
     constructor(text) { this.text = text }
   }
@@ -16,12 +19,23 @@ test("speaks calls in sequence and clears queued audio on mute", (context) => {
     SpeechSynthesisUtterance: globalThis.SpeechSynthesisUtterance,
     speechSynthesis: {
       getVoices() { return [] },
-      speak(utterance) { spoken.push(utterance) },
+      speak(utterance) {
+        spoken.push(utterance)
+        visibleDuringSpeech.push(visibleTicket)
+      },
       cancel() { cancelled += 1 },
     },
   }
 
-  const queue = createAnnouncementQueue({ isMuted: () => muted, chime: () => { chimes += 1 } })
+  const queue = createAnnouncementQueue({
+    isMuted: () => muted,
+    chime: () => { chimes += 1 },
+    onSpeechError: () => { errors += 1 },
+  })
+  const enqueue = (number) => queue.enqueue("Ticket " + number, {
+    beforeSpeak: () => { visibleTicket = number },
+    afterSpeak: () => { visibleTicket = undefined },
+  })
   context.after(() => {
     queue.clear()
     if (originalWindow === undefined) delete globalThis.window
@@ -30,17 +44,31 @@ test("speaks calls in sequence and clears queued audio on mute", (context) => {
     else globalThis.SpeechSynthesisUtterance = originalUtterance
   })
 
-  queue.enqueue("Ticket A001")
-  queue.enqueue("Ticket A002")
-  queue.enqueue("Ticket A003")
+  enqueue("A001")
+  enqueue("A002")
+  enqueue("A003")
   assert.deepEqual(spoken.map((item) => item.text), ["Ticket A001"])
   spoken[0].onend()
   assert.deepEqual(spoken.map((item) => item.text), ["Ticket A001", "Ticket A002"])
+  assert.deepEqual(visibleDuringSpeech, ["A001", "A002"])
+  spoken[1].onerror()
+  assert.equal(errors, 1)
+  assert.equal(spoken[2].text, "Ticket A003")
+  assert.equal(visibleTicket, "A003")
   muted = true
   queue.clear()
-  spoken[1].onend()
-  queue.enqueue("Ticket A004")
-  assert.equal(spoken.length, 2)
-  assert.equal(chimes, 2)
+  spoken[2].onend()
+  enqueue("A004")
+  assert.equal(visibleTicket, undefined)
+  assert.equal(spoken.length, 3)
+  assert.equal(chimes, 3)
   assert.equal(cancelled, 1)
+
+  muted = false
+  for (let index = 0; index < 24; index++) enqueue("B" + index)
+  for (let index = 0; index < 24; index++) {
+    assert.equal(spoken.length, index + 4)
+    assert.equal(visibleTicket, "B" + index)
+    spoken[index + 3].onend()
+  }
 })

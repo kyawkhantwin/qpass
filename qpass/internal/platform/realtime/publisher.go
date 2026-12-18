@@ -21,12 +21,13 @@ func (p Publisher) Publish(_ context.Context, event application.QueueNotificatio
 		return err
 	}
 	raw, err := json.Marshal(Message{
-		Version:    1,
-		EventID:    event.EventID,
-		Type:       event.Type,
-		BranchID:   event.BranchID,
-		OccurredAt: event.OccurredAt,
-		Data:       data,
+		BranchRevision: event.BranchRevision,
+		Version:        1,
+		EventID:        event.EventID,
+		Type:           event.Type,
+		BranchID:       event.BranchID,
+		OccurredAt:     event.OccurredAt,
+		Data:           data,
 	})
 	if err != nil {
 		return err

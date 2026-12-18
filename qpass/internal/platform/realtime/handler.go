@@ -2,6 +2,7 @@ package realtime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -150,6 +151,9 @@ func (h *Handler) Connect(w http.ResponseWriter, r *http.Request) {
 		Send:      make(chan []byte, h.cfg.WSSendBuffer),
 		Conn:      conn,
 		cancel:    connCancel,
+		onSlow: func() {
+			h.logger.Warn("websocket send buffer full", "branch_id", ticket.BranchID, "room", room, "buffer_capacity", h.cfg.WSSendBuffer)
+		},
 	}
 
 	if !h.hub.Register(client) {
@@ -193,6 +197,11 @@ func (h *Handler) serveConnection(ctx context.Context, cancel context.CancelFunc
 	pingTicker := time.NewTicker(h.cfg.WSPingInterval)
 	defer pingTicker.Stop()
 
+	heartbeat, _ := json.Marshal(struct {
+		Type      string `json:"type"`
+		TimeoutMS int64  `json:"timeout_ms"`
+	}{"heartbeat", (3*h.cfg.WSPingInterval + h.cfg.WSPingTimeout).Milliseconds()})
+
 	revalidateTicker := time.NewTicker(30 * time.Second)
 	defer revalidateTicker.Stop()
 
@@ -210,6 +219,7 @@ func (h *Handler) serveConnection(ctx context.Context, cancel context.CancelFunc
 			err := client.Conn.Write(writeCtx, websocket.MessageText, msg)
 			wCancel()
 			if err != nil {
+				h.logger.Debug("websocket write failed", "connection_id", client.ID, "branch_id", client.BranchID, "error", err)
 				return
 			}
 		case <-pingTicker.C:
@@ -217,8 +227,17 @@ func (h *Handler) serveConnection(ctx context.Context, cancel context.CancelFunc
 			err := client.Conn.Ping(pingCtx)
 			pCancel()
 			if err != nil {
+				h.logger.Debug("websocket ping failed", "connection_id", client.ID, "branch_id", client.BranchID, "error", err)
 				_ = client.Conn.Close(websocket.StatusGoingAway, "ping timeout")
 				return
+			}
+			if client.Room == DisplayRoom(client.BranchID) {
+				writeCtx, wCancel := context.WithTimeout(ctx, h.cfg.WSWriteTimeout)
+				err := client.Conn.Write(writeCtx, websocket.MessageText, heartbeat)
+				wCancel()
+				if err != nil {
+					return
+				}
 			}
 		case <-revalidateTicker.C:
 			vCtx, vCancel := context.WithTimeout(ctx, h.cfg.QueryTimeout)

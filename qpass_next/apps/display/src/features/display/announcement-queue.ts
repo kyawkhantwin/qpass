@@ -1,4 +1,3 @@
-const MAX_PENDING = 16
 const MAX_SPEECH_MS = 12_000
 const femaleEnglishVoice =
   /\b(samantha|aria|jenny|zira|sonia|libby|hazel|susan|karen|moira|tessa|veena|serena|salli|joanna|amy|emma|female)\b/i
@@ -17,25 +16,33 @@ export function createAnnouncementQueue(options: {
   chime: () => void
   onSpeechError?: () => void
 }) {
-  const pending: string[] = []
+  type Announcement = { message: string; beforeSpeak?: () => void; afterSpeak?: () => void }
+  const pending: Announcement[] = []
+  let active: Announcement | undefined
   let running = false
   let generation = 0
   let timer: ReturnType<typeof setTimeout> | undefined
 
   function next() {
     if (running || options.isMuted()) return
-    const message = pending.shift()
-    if (!message) return
-    options.chime()
+    const announcement = pending.shift()
+    if (!announcement) return
+    active = announcement
+    running = true
+    announcement.beforeSpeak?.()
+    try {
+      options.chime()
+    } catch {
+      // Speech can still work when the audio context cannot play the chime.
+    }
     if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
       options.onSpeechError?.()
-      next()
+      finish()
       return
     }
 
-    running = true
     const current = generation
-    const utterance = new SpeechSynthesisUtterance(message)
+    const utterance = new SpeechSynthesisUtterance(announcement.message)
     utterance.lang = "en"
     const voice = window.speechSynthesis
       .getVoices()
@@ -56,8 +63,7 @@ export function createAnnouncementQueue(options: {
       if (current !== generation || !running) return
       generation += 1
       clearTimeout(timer)
-      running = false
-      next()
+      finish()
     }
     utterance.onend = complete
     utterance.onerror = () => {
@@ -81,6 +87,7 @@ export function createAnnouncementQueue(options: {
       utterance.onend = null
       utterance.onerror = null
       window.speechSynthesis.cancel()
+      options.onSpeechError?.()
       complete()
     }, MAX_SPEECH_MS)
     try {
@@ -91,17 +98,26 @@ export function createAnnouncementQueue(options: {
     }
   }
 
+  function finish() {
+    const announcement = active
+    active = undefined
+    running = false
+    announcement?.afterSpeak?.()
+    next()
+  }
+
   return {
-    enqueue(message: string) {
+    enqueue(message: string, callbacks?: Pick<Announcement, "beforeSpeak" | "afterSpeak">) {
       if (options.isMuted()) return
-      if (pending.length >= MAX_PENDING) pending.shift()
-      pending.push(message)
+      pending.push({ message, ...callbacks })
       next()
     },
     clear() {
       generation += 1
       clearTimeout(timer)
       pending.length = 0
+      active?.afterSpeak?.()
+      active = undefined
       running = false
       if ("speechSynthesis" in window) window.speechSynthesis.cancel()
     },

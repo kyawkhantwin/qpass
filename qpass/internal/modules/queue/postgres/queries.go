@@ -190,6 +190,9 @@ func (r Repository) DisplayState(ctx context.Context, branch application.BranchI
 		WaitingTickets: make([]application.DisplayWaitingTicket, 0),
 	}
 	err := database.WithTransaction(ctx, r.DB, r.Logger, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT revision FROM queue_branch_revisions WHERE branch_id = $1), 0)`, branch.ID).Scan(&state.BranchRevision); err != nil {
+			return err
+		}
 		activeRows, err := tx.Query(ctx, `
 			SELECT `+ticketJoinedCols+`
 			FROM queue_tickets qt
@@ -215,7 +218,7 @@ func (r Repository) DisplayState(ctx context.Context, branch application.BranchI
 		activeRows.Close()
 
 		waitingTickets, err := tx.Query(ctx, `
-			SELECT qt.ticket_number, s.name
+			SELECT qt.ticket_number, s.name, qt.id::text, qt.priority, qt.queued_at
 			FROM queue_tickets qt
 			JOIN services s ON s.branch_id = qt.branch_id AND s.id = qt.service_id AND s.is_active
 			WHERE qt.branch_id = $1 AND qt.business_date = $2::date AND qt.status = 'WAITING'
@@ -225,7 +228,7 @@ func (r Repository) DisplayState(ctx context.Context, branch application.BranchI
 		}
 		for waitingTickets.Next() {
 			var ticket application.DisplayWaitingTicket
-			if err := waitingTickets.Scan(&ticket.Number, &ticket.Service); err != nil {
+			if err := waitingTickets.Scan(&ticket.Number, &ticket.Service, &ticket.ID, &ticket.Priority, &ticket.QueuedAt); err != nil {
 				waitingTickets.Close()
 				return err
 			}

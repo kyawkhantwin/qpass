@@ -512,6 +512,23 @@ func TestQMSEndToEndAndConcurrency(t *testing.T) {
 		if wsMsg.Type != "queue.ticket.recalled" || wsMsg.BranchID != ygnID {
 			t.Fatalf("unexpected ws notification: %+v", wsMsg)
 		}
+		var live queueapp.NotificationData
+		if err := json.Unmarshal(wsMsg.Data, &live); err != nil {
+			t.Fatal(err)
+		}
+		if wsMsg.BranchRevision < 1 || live.TicketID != cur1.Data.Ticket.ID ||
+			live.TicketNumber != cur1.Data.Ticket.TicketNumber || live.CounterCode == "" ||
+			live.Status != domain.StatusCalled || live.BusinessDate != cur1.Data.Ticket.BusinessDate {
+			t.Fatalf("incomplete live display event: revision %d, data %+v", wsMsg.BranchRevision, live)
+		}
+		c, displayBody := doReq("GET", "/api/v1/display/state", tvToken, nil)
+		var snapshot struct{ Data queueapp.DisplayState }
+		if err := json.Unmarshal(displayBody, &snapshot); c != 200 || err != nil {
+			t.Fatalf("display snapshot: %d %s (%v)", c, displayBody, err)
+		}
+		if snapshot.Data.BranchRevision != wsMsg.BranchRevision {
+			t.Fatalf("snapshot revision %d does not match committed event revision %d", snapshot.Data.BranchRevision, wsMsg.BranchRevision)
+		}
 
 		// Daily reset across branch-local midnight (Yangon 2026-12-04 00:05).
 		clk.Set(time.Date(2026, 12, 3, 17, 35, 0, 0, time.UTC))
@@ -523,8 +540,8 @@ func TestQMSEndToEndAndConcurrency(t *testing.T) {
 		}
 		var nextDayResp struct{ Data domain.Ticket }
 		_ = json.Unmarshal(nextDayBody, &nextDayResp)
-		if nextDayResp.Data.TicketNumber != "A001" || nextDayResp.Data.BusinessDate != "2026-12-04" {
-			t.Fatalf("expected reset A001 on 2026-12-04, got %s on %s", nextDayResp.Data.TicketNumber, nextDayResp.Data.BusinessDate)
+		if nextDayResp.Data.TicketNumber != "A-0001" || nextDayResp.Data.BusinessDate != "2026-12-04" {
+			t.Fatalf("expected reset A-0001 on 2026-12-04, got %s on %s", nextDayResp.Data.TicketNumber, nextDayResp.Data.BusinessDate)
 		}
 
 		// Dashboard & Summary reports.

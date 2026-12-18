@@ -34,7 +34,7 @@ func TestHealth(t *testing.T) {
 					return errors.New("database details")
 				}
 				return nil
-			}, &ready, time.Second, "1.5.0")
+			}, &ready, time.Second, "1.6.0")
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, tc.path, nil))
 			if response.Code != tc.want {
@@ -47,7 +47,7 @@ func TestHealth(t *testing.T) {
 				}
 				var body map[string]string
 				if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil ||
-					len(body) != 2 || body["status"] != wantStatus || body["version"] != "1.5.0" {
+					len(body) != 2 || body["status"] != wantStatus || body["version"] != "1.6.0" {
 					t.Fatalf("unexpected public response %s", response.Body.String())
 				}
 			}

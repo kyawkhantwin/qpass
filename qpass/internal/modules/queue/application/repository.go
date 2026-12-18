@@ -44,11 +44,15 @@ type ServiceWaitingCount struct {
 }
 
 type DisplayWaitingTicket struct {
-	Number  string `json:"ticket_number"`
-	Service string `json:"service_name"`
+	ID       string    `json:"id"`
+	Priority int       `json:"priority"`
+	QueuedAt time.Time `json:"queued_at"`
+	Number   string    `json:"ticket_number"`
+	Service  string    `json:"service_name"`
 }
 
 type DisplayState struct {
+	BranchRevision int64                  `json:"branch_revision"`
 	WaitingTickets []DisplayWaitingTicket `json:"waiting_tickets"`
 	Branch         BranchInfo             `json:"branch"`
 	BusinessDate   string                 `json:"business_date"`

@@ -1,10 +1,11 @@
 import { z } from "zod"
-import { idSchema, timestampSchema } from "../common/primitives.schema"
+import { dateSchema, idSchema, timestampSchema } from "../common/primitives.schema"
 import { ticketStatusSchema } from "../queue/ticket.schema"
 
 export const queueNotificationSchema = z.object({
   version: z.literal(1),
   event_id: idSchema,
+  branch_revision: z.number().int().positive().optional(),
   branch_id: idSchema,
   occurred_at: timestampSchema,
   type: z.enum([
@@ -20,6 +21,10 @@ export const queueNotificationSchema = z.object({
   ]),
   data: z.object({
     ticket_id: idSchema,
+    business_date: dateSchema.optional(),
+    previous_status: ticketStatusSchema.optional(),
+    queued_at: timestampSchema.optional(),
+    priority: z.number().int().optional(),
     ticket_number: z.string().min(1),
     status: ticketStatusSchema,
     service_id: idSchema,

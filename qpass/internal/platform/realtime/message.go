@@ -14,10 +14,11 @@ func DisplayRoom(branchID string) string {
 }
 
 type Message struct {
-	Version    int             `json:"version"`
-	EventID    string          `json:"event_id"`
-	Type       string          `json:"type"`
-	BranchID   string          `json:"branch_id"`
-	OccurredAt time.Time       `json:"occurred_at"`
-	Data       json.RawMessage `json:"data"`
+	BranchRevision int64           `json:"branch_revision,omitempty"`
+	Version        int             `json:"version"`
+	EventID        string          `json:"event_id"`
+	Type           string          `json:"type"`
+	BranchID       string          `json:"branch_id"`
+	OccurredAt     time.Time       `json:"occurred_at"`
+	Data           json.RawMessage `json:"data"`
 }

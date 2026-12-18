@@ -25,12 +25,14 @@ export function createRealtimeConnection(options: ConnectionOptions) {
   let request: AbortController | undefined
   let retryTimer: ReturnType<typeof setTimeout> | undefined
   let openTimer: ReturnType<typeof setTimeout> | undefined
+  let heartbeatTimer: ReturnType<typeof setTimeout> | undefined
   const seen = new Map<string, number>()
 
   function cancelConnection() {
     generation += 1
     clearTimeout(retryTimer)
     clearTimeout(openTimer)
+    clearTimeout(heartbeatTimer)
     request?.abort()
     request = undefined
     socket?.close()
@@ -73,6 +75,7 @@ export function createRealtimeConnection(options: ConnectionOptions) {
       active.onclose = () => {
         if (socket !== active || current !== generation) return
         clearTimeout(openTimer)
+        clearTimeout(heartbeatTimer)
         socket = undefined
         retry()
       }
@@ -84,12 +87,25 @@ export function createRealtimeConnection(options: ConnectionOptions) {
         } catch {
           return
         }
+        if (input && typeof input === "object" && "type" in input && input.type === "heartbeat") {
+          if ("timeout_ms" in input && typeof input.timeout_ms === "number" && input.timeout_ms > 0) {
+            clearTimeout(heartbeatTimer)
+            heartbeatTimer = setTimeout(() => {
+              console.warn("realtime.heartbeat.missed", { branchId: options.branchId })
+              active.close()
+            }, Math.min(2_147_483_647, input.timeout_ms))
+          }
+          return
+        }
         const parsed = queueNotificationSchema.safeParse(input)
         if (!parsed.success || parsed.data.branch_id !== options.branchId) return
 
         const now = Date.now()
         const event = parsed.data
-        if ((seen.get(event.event_id) ?? 0) > now) return
+        if ((seen.get(event.event_id) ?? 0) > now) {
+          console.debug("realtime.event.duplicate", { branchId: options.branchId, eventId: event.event_id })
+          return
+        }
         seen.delete(event.event_id)
         while (seen.size >= 512) {
           const oldest = seen.keys().next()

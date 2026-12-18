@@ -58,7 +58,7 @@ test("Go creates, calls, displays, and completes a ticket", async ({ browser, re
     await display.getByLabel("Installer setup code").fill(env.setupCode)
     await display.getByRole("button", { name: "Activate display" }).click()
     await expect(display).toHaveURL(displayOrigin + "/")
-    await expect(display.getByRole("status").getByText("Live", { exact: true })).toBeVisible()
+    await expect(display.getByRole("status", { name: "Live updates connected" })).toBeVisible()
 
     const loginResponse = await request.post(env.backend + "/api/v1/auth/device/login", {
       data: { device_id: env.kioskId, secret: env.kioskSecret },
@@ -75,8 +75,29 @@ test("Go creates, calls, displays, and completes a ticket", async ({ browser, re
     expect(typeof ticket?.id).toBe("string")
     expect(typeof ticket?.ticket_number).toBe("string")
     await expect(cashier.getByRole("list").getByText(ticket.ticket_number, { exact: true })).toBeVisible()
-    await cashier.getByRole("button", { name: "Call next", exact: true }).click()
-    await expect(display.getByText(ticket.ticket_number, { exact: true })).toBeVisible()
+    const staleSnapshot = await displayContext.request.get(displayOrigin + "/api/display/state")
+    expect(staleSnapshot.ok()).toBeTruthy()
+    const staleBody = await staleSnapshot.body()
+    let releaseSnapshot: () => void = () => undefined
+    const blockedSnapshot = new Promise<void>((resolve) => { releaseSnapshot = resolve })
+    let sentStale = false
+    await display.route("**/api/display/state", async (route) => {
+      if (sentStale) {
+        await route.continue()
+        return
+      }
+      sentStale = true
+      await blockedSnapshot
+      await route.fulfill({ contentType: "application/json", body: staleBody })
+    })
+    const calling = display.locator('[data-stage="calling"] ul:not([aria-hidden])')
+    try {
+      await cashier.getByRole("button", { name: "Call next", exact: true }).click()
+      await expect(calling.getByText(ticket.ticket_number, { exact: true })).toBeVisible()
+    } finally {
+      releaseSnapshot()
+    }
+    await expect(calling.getByText(ticket.ticket_number, { exact: true })).toBeVisible()
     await cashier.getByRole("button", { name: "Start service", exact: true }).click()
     await cashier.getByRole("button", { name: "Complete service", exact: true }).click()
     await expect(cashier.getByText("No active ticket", { exact: true })).toBeVisible()

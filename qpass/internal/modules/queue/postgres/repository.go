@@ -193,14 +193,19 @@ func (t txRepo) InsertEvent(ctx context.Context, p application.InsertEventParams
 	var ev domain.Event
 	var evType string
 	err := t.QueryRow(ctx, `
+		WITH next_revision AS (
+			INSERT INTO queue_branch_revisions (branch_id, revision) VALUES ($1, 1)
+			ON CONFLICT (branch_id) DO UPDATE SET revision = queue_branch_revisions.revision + 1
+			RETURNING revision
+		)
 		INSERT INTO queue_events (
-			branch_id, ticket_id, counter_id, user_id, device_id, request_id, event_type, metadata
-		) VALUES ($1, $2, $3, $4, $5, $6, $7::queue_event_type, $8)
-		RETURNING id::text, branch_id::text, ticket_id::text, counter_id::text, user_id::text, device_id, request_id::text, event_type::text, metadata, created_at`,
+			branch_id, ticket_id, counter_id, user_id, device_id, request_id, event_type, metadata, branch_revision
+		) SELECT $1, $2, $3, $4, $5, $6, $7::queue_event_type, $8, revision FROM next_revision
+		RETURNING id::text, branch_id::text, ticket_id::text, counter_id::text, user_id::text, device_id, request_id::text, event_type::text, metadata, created_at, branch_revision`,
 		p.BranchID, p.TicketID, p.CounterID, p.UserID, p.DeviceID, p.RequestID, string(p.EventType), p.Metadata,
 	).Scan(
 		&ev.ID, &ev.BranchID, &ev.TicketID, &ev.CounterID, &ev.UserID,
-		&ev.DeviceID, &ev.RequestID, &evType, &ev.Metadata, &ev.CreatedAt,
+		&ev.DeviceID, &ev.RequestID, &evType, &ev.Metadata, &ev.CreatedAt, &ev.BranchRevision,
 	)
 	ev.EventType = domain.EventType(evType)
 	if err != nil {

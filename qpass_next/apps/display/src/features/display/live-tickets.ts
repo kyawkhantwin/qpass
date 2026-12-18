@@ -19,6 +19,11 @@ export function mergeTicketEvent(events: TicketEvent[], event: TicketEvent, snap
 
 export function projectTickets(snapshot: DisplayState | undefined, events: TicketEvent[]) {
   const active = new Map<string, ActiveTicket>(snapshot?.active_calls.map((ticket) => [ticket.id, ticket]))
+  const recent = new Map<string, ActiveTicket>()
+  for (const ticket of snapshot?.recent_calls ?? []) {
+    if (ticket.business_date !== snapshot?.business_date || active.has(ticket.id)) continue
+    if (ticket.status === "COMPLETED" || ticket.status === "SKIPPED") recent.set(ticket.id, ticket)
+  }
   const waiting = new Map<string, WaitingTicket>(
     snapshot?.waiting_tickets.map((ticket) => [ticket.id ?? ticket.ticket_number, ticket]),
   )
@@ -34,6 +39,17 @@ export function projectTickets(snapshot: DisplayState | undefined, events: Ticke
     if (snapshot && ticket.business_date && ticket.business_date < snapshot.business_date) continue
     const previous = active.get(ticket.ticket_id)
     active.delete(ticket.ticket_id)
+    recent.delete(ticket.ticket_id)
+    if (ticket.status === "COMPLETED" || ticket.status === "SKIPPED") {
+      recent.set(ticket.ticket_id, {
+        id: ticket.ticket_id,
+        status: ticket.status,
+        ticket_number: ticket.ticket_number,
+        counter_code: ticket.counter_code ?? previous?.counter_code,
+        counter_name: ticket.counter_name ?? previous?.counter_name,
+        called_at: previous?.called_at ?? event.occurred_at,
+      })
+    }
     if (ticket.status === "CALLED" || ticket.status === "SERVING") {
       active.set(ticket.ticket_id, {
         id: ticket.ticket_id,
@@ -61,6 +77,7 @@ export function projectTickets(snapshot: DisplayState | undefined, events: Ticke
   }
 
   return {
+    recent: [...recent.values()].sort((a, b) => Date.parse(b.called_at ?? "") - Date.parse(a.called_at ?? "")).slice(0, 4),
     active: [...active.values()].sort((a, b) => Date.parse(b.called_at ?? "") - Date.parse(a.called_at ?? "")),
     waiting: [...waiting.values()].sort((a, b) =>
       (b.priority ?? 0) - (a.priority ?? 0) ||

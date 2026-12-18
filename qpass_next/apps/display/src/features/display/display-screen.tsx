@@ -222,7 +222,7 @@ export function DisplayScreen({
 
   const state = expired ? undefined : query.data?.data
   const liveEvents = expired ? [] : events.filter((event) => event.branch_id === branchId)
-  const { active, recent, waiting, totalWaiting, gap } = projectTickets(state, liveEvents)
+  const { active, waiting, totalWaiting, gap } = projectTickets(state, liveEvents)
   const snapshotRevision = state?.branch_revision
   useEffect(() => {
     if (snapshotRevision === undefined) return
@@ -303,17 +303,6 @@ export function DisplayScreen({
               Open display setup
             </a>
           )}
-        </section>
-      )}
-      {view === "service" && recent.length > 0 && (
-        <section aria-label="Recent calls" className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-2">
-          <h2 className="font-semibold">Recent calls</h2>
-          {recent.map((ticket) => (
-            <span key={ticket.id} className="flex items-center gap-2 tabular-nums">
-              <strong>{ticket.ticket_number}</strong>
-              <span>{ticket.status === "COMPLETED" ? "Completed" : "Skipped"}</span>
-            </span>
-          ))}
         </section>
       )}
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-1 text-xs text-muted-foreground">
@@ -524,10 +513,10 @@ function ActiveStage({
           interval={(calling ? options.callingSeconds : options.servingSeconds) * 1000}
           maxColumns={options.columns}
           heightScale={options.cardHeightPercent / 100} />
-      ) : (
+      ) : calling && (
         <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 rounded-lg bg-muted/40 px-3 py-2 text-muted-foreground">
-          <span lang="my">{displayMessages.my[calling ? "noCalling" : "noServing"]}</span>
-          <span>{displayMessages.en[calling ? "noCalling" : "noServing"]}</span>
+          <span lang="my">{displayMessages.my.noCalling}</span>
+          <span>{displayMessages.en.noCalling}</span>
         </p>
       )}
     </section>

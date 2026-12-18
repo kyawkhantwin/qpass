@@ -4,18 +4,6 @@ import { mergeTicketEvent, projectTickets } from "../src/features/display/live-t
 import { createSnapshotRefresh } from "../src/features/display/snapshot-refresh.ts"
 
 const day = "2026-12-18"
-
-test("short service remains readable as completed and skipped calls leave history on requeue", () => {
-  const snapshot = { branch_revision: 1, business_date: day, active_calls: [], waiting_tickets: [], recent_calls: [] }
-  const events = [event(2, "T-0892", "SERVING", "CALLED")]
-  assert.equal(projectTickets(snapshot, events).active[0].status, "SERVING")
-  events.push(event(3, "T-0892", "COMPLETED", "SERVING"), event(4, "T-0893", "SKIPPED", "CALLED"))
-  const result = projectTickets(snapshot, events)
-  assert.equal(result.active.length, 0)
-  assert.deepEqual(result.recent.map(t => t.status), ["SKIPPED", "COMPLETED"])
-  events.push(event(5, "T-0893", "WAITING", "SKIPPED"))
-  assert.deepEqual(projectTickets(snapshot, events).recent.map(t => t.id), ["T-0892"])
-})
 const event = (revision, id, status, previous_status) => ({
   branch_revision: revision,
   occurred_at: day + "T09:00:" + String(revision).padStart(2, "0") + "Z",

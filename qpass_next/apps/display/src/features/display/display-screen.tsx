@@ -250,7 +250,7 @@ export function DisplayScreen({
         "--qpass-ticket-scale": displayOptions.fontPercent / 100,
         "--qpass-counter-scale": displayOptions.counterFontPercent / 100,
       } as CSSProperties}
-      className="qpass-tv-screen flex min-h-svh flex-col gap-3 px-4 py-4 landscape:md:h-dvh landscape:md:overflow-hidden landscape:md:px-[clamp(24px,2vw,32px)] landscape:md:py-6"
+      className="qpass-tv-screen flex min-h-svh flex-col gap-3 px-4 py-4 landscape:md:h-dvh landscape:md:overflow-y-auto landscape:md:px-[clamp(24px,2vw,32px)] landscape:md:py-6"
     >
       {query.isError && !expired && (
         <div
@@ -279,7 +279,7 @@ export function DisplayScreen({
       {ready ? view === "queue" ? (
         <WaitingRail tickets={waiting} total={totalWaiting} columns={displayOptions.columns} limit={displayOptions.waitingLimit} />
       ) : (
-        <div className="qpass-tv-active grid min-h-0 min-w-0 flex-1 gap-3 landscape:md:grid-rows-2">
+        <div className="qpass-tv-active grid min-h-0 min-w-0 flex-1 gap-3 landscape:md:grid-rows-[repeat(2,minmax(8rem,1fr))]">
           <ActiveStage
             tickets={orderedCalls}
             options={displayOptions}

@@ -20,7 +20,7 @@ Point DNS `A`/`AAAA` records for all four hostnames to the server before issuing
 - `register.utsmyanmar.com/qpass-backend:1.6.0`
 - `register.utsmyanmar.com/qpass-admin:1.6.0`
 - `register.utsmyanmar.com/qpass-cashier:1.6.0`
-- `register.utsmyanmar.com/qpass-display:1.6.0`
+- `register.utsmyanmar.com/qpass-display:1.6.1`
 
 Build and publish the release from the repository root:
 
@@ -28,12 +28,17 @@ Build and publish the release from the repository root:
 docker build --platform linux/amd64 -t register.utsmyanmar.com/qpass-backend:1.6.0 ./qpass
 docker push register.utsmyanmar.com/qpass-backend:1.6.0
 
-for app in admin cashier display; do
+for app in admin cashier; do
   docker build --platform linux/amd64 -f qpass_next/deploy/Dockerfile \
     --build-arg APP_NAME="$app" \
     -t "register.utsmyanmar.com/qpass-$app:1.6.0" ./qpass_next
   docker push "register.utsmyanmar.com/qpass-$app:1.6.0"
 done
+
+docker build --platform linux/amd64 -f qpass_next/deploy/Dockerfile \
+  --build-arg APP_NAME=display \
+  -t register.utsmyanmar.com/qpass-display:1.6.1 ./qpass_next
+docker push register.utsmyanmar.com/qpass-display:1.6.1
 ```
 
 ## Server setup

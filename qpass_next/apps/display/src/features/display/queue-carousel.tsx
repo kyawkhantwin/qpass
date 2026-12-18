@@ -52,19 +52,17 @@ export function QueueCarousel<T>({
 }) {
   const { viewport, probe, columns, rows, rowHeight } = useCapacity(maxColumns, heightScale)
   const perSlide = columns * rows
-  const [rotation, setRotation] = useState<{ ids: string[]; index: number; previous?: string[]; revision: number }>({
-    ids: [], index: 0, revision: 0,
+  const [rotation, setRotation] = useState<{ index: number; previous?: string[]; revision: number }>({
+    index: 0, revision: 0,
   })
   const latest = items.map(itemKey)
   const byID = new Map(items.map((item) => [itemKey(item), item]))
-  const stillActive = rotation.ids.filter((id) => byID.has(id))
   const rotating = latest.length > perSlide
-  const ids = rotating && stillActive.length > perSlide ? stillActive : latest
-  const lastIndex = Math.max(0, Math.ceil(ids.length / perSlide) - 1)
+  const lastIndex = Math.max(0, Math.ceil(latest.length / perSlide) - 1)
   const index = Math.min(rotation.index, lastIndex)
-  const current = ids.slice(index * perSlide, (index + 1) * perSlide)
-  const currentSlide = useRef({ latest, ids, index, lastIndex, current })
-  useEffect(() => { currentSlide.current = { latest, ids, index, lastIndex, current } })
+  const current = latest.slice(index * perSlide, (index + 1) * perSlide)
+  const currentSlide = useRef({ index, lastIndex, current })
+  useEffect(() => { currentSlide.current = { index, lastIndex, current } })
 
   useEffect(() => {
     if (!rotating) return
@@ -83,7 +81,6 @@ export function QueueCarousel<T>({
       const wrap = frame.index >= frame.lastIndex
       setRotation((previous) => ({
         index: wrap ? 0 : frame.index + 1,
-        ids: wrap ? frame.latest : frame.ids,
         previous: frame.current,
         revision: previous.revision + 1,
       }))
@@ -106,7 +103,7 @@ export function QueueCarousel<T>({
       <ul
         key={outgoing ? "outgoing" : rotation.revision}
         aria-hidden={outgoing || undefined}
-        className={previous ? (outgoing ? "qpass-slide-out" : "qpass-slide-in") : undefined}
+        className={outgoing ? "qpass-slide-out" : previous ? "qpass-carousel-current qpass-slide-in" : "qpass-carousel-current"}
       >
         {slide.map((id) => {
           const ticket = byID.get(id)

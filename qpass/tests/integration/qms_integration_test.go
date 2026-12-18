@@ -440,7 +440,28 @@ func TestQMSEndToEndAndConcurrency(t *testing.T) {
 			Data struct{ Ticket *domain.Ticket }
 		}
 		_ = json.Unmarshal(b0, &cur)
-		doReq("POST", "/api/v1/counter/tickets/"+cur.Data.Ticket.ID+"/start", opTokens[0], nil)
+		c0, b0 = doReq("POST", "/api/v1/counter/tickets/"+cur.Data.Ticket.ID+"/start", opTokens[0], nil)
+		if c0 != 200 {
+			t.Fatalf("start service: %d %s", c0, b0)
+		}
+		c0, b0 = doReq("GET", "/api/v1/display/state", tvToken, nil)
+		var loadedDisplay struct{ Data queueapp.DisplayState }
+		if err := json.Unmarshal(b0, &loadedDisplay); c0 != 200 || err != nil {
+			t.Fatalf("display state under concurrent calls: %d %s (%v)", c0, b0, err)
+		}
+		active := make(map[string]domain.TicketStatus)
+		for _, ticket := range loadedDisplay.Data.ActiveCalls {
+			active[ticket.ID] = ticket.Status
+		}
+		for id := range uniq {
+			want := domain.StatusCalled
+			if id == cur.Data.Ticket.ID {
+				want = domain.StatusServing
+			}
+			if active[id] != want {
+				t.Errorf("display status for %s: got %q, want %q", id, active[id], want)
+			}
+		}
 		doReq("POST", "/api/v1/counter/tickets/"+cur.Data.Ticket.ID+"/complete", opTokens[0], nil)
 
 		var okCnt, busyCnt atomic.Int32

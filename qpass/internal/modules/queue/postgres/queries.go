@@ -48,6 +48,8 @@ func (r Repository) CounterCurrentTicket(ctx context.Context, branchID, userID s
 }
 
 func (r Repository) CounterQueue(ctx context.Context, branchID, userID, businessDate string, status domain.TicketStatus, ticketNumber string, limit, offset int) ([]domain.Ticket, int, error) {
+	const ticketNumberFilter = `AND ($5 = '' OR CASE WHEN $4::ticket_status = 'SKIPPED'
+		THEN strpos(qt.ticket_number, $5) > 0 ELSE qt.ticket_number = $5 END)`
 	var total int
 	items := make([]domain.Ticket, 0)
 	err := database.WithTransaction(ctx, r.DB, r.Logger, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
@@ -63,7 +65,7 @@ func (r Repository) CounterQueue(ctx context.Context, branchID, userID, business
 			SELECT count(*)
 			FROM queue_tickets qt
 			WHERE qt.branch_id = $1 AND qt.business_date = $2::date AND qt.status = $4::ticket_status
-				AND ($5 = '' OR qt.ticket_number = $5)
+				`+ticketNumberFilter+`
 				AND EXISTS (
 					SELECT 1 FROM counter_services cs
 					WHERE cs.branch_id = qt.branch_id AND cs.counter_id = $3 AND cs.service_id = qt.service_id
@@ -76,7 +78,7 @@ func (r Repository) CounterQueue(ctx context.Context, branchID, userID, business
 			JOIN services s ON s.branch_id = qt.branch_id AND s.id = qt.service_id
 			LEFT JOIN counters c ON c.branch_id = qt.branch_id AND c.id = qt.counter_id
 			WHERE qt.branch_id = $1 AND qt.business_date = $2::date AND qt.status = $4::ticket_status
-				AND ($5 = '' OR qt.ticket_number = $5)
+				`+ticketNumberFilter+`
 				AND EXISTS (
 					SELECT 1 FROM counter_services cs
 					WHERE cs.branch_id = qt.branch_id AND cs.counter_id = $3 AND cs.service_id = qt.service_id

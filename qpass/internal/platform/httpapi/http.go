@@ -49,10 +49,11 @@ func Middleware(next http.Handler, logger *slog.Logger) http.Handler {
 			if status == 0 {
 				status = http.StatusOK
 			}
-			if status < 400 && (r.URL.Path == "/health/live" || r.URL.Path == "/health/ready") {
+			if status < 400 && (r.URL.Path == "/health/live" || r.URL.Path == "/health/ready" || r.URL.Path == "/health/messaging" || r.URL.Path == "/metrics") {
 				return
 			}
 			duration := time.Since(start)
+			observe(r.Pattern, status, duration, writer.bytes)
 			level, outcome := slog.LevelInfo, "SUCCESS"
 			switch {
 			case status >= 500:

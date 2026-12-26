@@ -13,7 +13,7 @@ import { DisplayClock } from "./display-clock"
 import { createAnnouncementQueue, createChime, ticketAnnouncement } from "./announcement-queue"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { create } from "zustand"
-import { displayState, issueRealtimeTicket } from "@qms/api-client/endpoints/display"
+import { displaySnapshot, issueRealtimeTicket } from "@qms/api-client/endpoints/display"
 import { ApiError } from "@qms/api-client/core/error"
 import { createRealtimeConnection } from "@qms/realtime/client"
 import { setRealtimeStatus, useRealtimeStatus } from "@qms/realtime/status"
@@ -45,20 +45,20 @@ export function DisplayScreen({
   const [controlsVisible, setControlsVisible] = useState(true)
   const [events, setEvents] = useState<TicketEvent[]>([])
   const [latestCall, setLatestCall] = useState<{ id: string; eventId: string; revision?: number }>()
-  const [announcing, setAnnouncing] = useState<{ id: string; number: string; counter: string }>()
   const muted = usePreferences((state) => state.muted)
   const toggle = usePreferences((state) => state.toggle)
   const connectionStatus = useRealtimeStatus((state) => state.status)
   const connected = connectionStatus === "CONNECTED"
-  const queryKey = ["display", branchId]
+  const waitingLimit = view === "queue" ? Math.min(200, displayOptions.waitingLimit) : 0
+  const queryKey = ["display", branchId, waitingLimit]
   const query = useQuery({
     queryKey,
     queryFn: async ({ signal }) => {
       const startedAt = performance.now()
       try {
-        const snapshot = await displayState(signal)
+        const snapshot = await displaySnapshot(signal, view, waitingLimit)
         console.debug("display.snapshot.received", { branchId, revision: snapshot.data.branch_revision, durationMs: performance.now() - startedAt })
-        const current = client.getQueryData<Awaited<ReturnType<typeof displayState>>>(queryKey)
+        const current = client.getQueryData<Awaited<ReturnType<typeof displaySnapshot>>>(queryKey)
         return current && (current.data.branch_revision ?? 0) > (snapshot.data.branch_revision ?? 0) ? current : snapshot
       } catch (error) {
         console.warn("display.snapshot.failed", { branchId, durationMs: performance.now() - startedAt, status: error instanceof ApiError ? error.status : undefined })
@@ -143,7 +143,7 @@ export function DisplayScreen({
 
   useEffect(() => {
     if (!endpoint || expired) return
-    const queryKey = ["display", branchId]
+    const queryKey = ["display", branchId, waitingLimit]
     const lastEventByTicket = new Map<string, number>()
     const refresh = createSnapshotRefresh(() => {
       // A boot, polling, or focus request may already have begun before the event.
@@ -161,7 +161,7 @@ export function DisplayScreen({
         else announcements.current?.clear()
       },
       onEvent(event) {
-        const snapshot = client.getQueryData<Awaited<ReturnType<typeof displayState>>>(queryKey)?.data
+        const snapshot = client.getQueryData<Awaited<ReturnType<typeof displaySnapshot>>>(queryKey)?.data
         const snapshotRevision = snapshot?.branch_revision ?? 0
         const revision = event.branch_revision
         const { ticket_id: id, ticket_number: number, business_date: date } = event.data
@@ -171,7 +171,15 @@ export function DisplayScreen({
         if (date && snapshot && date < snapshot.business_date) return
 
         if (revision !== undefined) {
-          setEvents((previous) => mergeTicketEvent(previous, { ...event, branch_revision: revision }, snapshotRevision))
+          const applyEvent = () => setEvents((previous) =>
+            mergeTicketEvent(previous.filter((item) => item.branch_id === branchId), { ...event, branch_revision: revision }, snapshotRevision),
+          )
+          // Commit a service start before a rapid completion can be batched with it.
+          if (view === "service" && event.data.status === "SERVING" && revision > snapshotRevision) {
+            flushSync(applyEvent)
+          } else {
+            applyEvent()
+          }
           const previous = lastEventByTicket.get(id) ?? 0
           if (revision <= previous) {
             console.debug("display.event.stale", details)
@@ -184,7 +192,10 @@ export function DisplayScreen({
             if (!oldest.done) lastEventByTicket.delete(oldest.value)
           }
         }
-        if (event.type !== "queue.ticket.called" && event.type !== "queue.ticket.recalled") return
+        if (event.type !== "queue.ticket.called" && event.type !== "queue.ticket.recalled") {
+          if (event.data.status !== "CALLED") announcements.current?.discard(id)
+          return
+        }
 
         // Keep call ordering independent of the snapshot: a snapshot can include a
         // call before its notification arrives, and the notification still owns audio.
@@ -200,13 +211,16 @@ export function DisplayScreen({
         const counter = event.data.counter_code || event.data.counter_name
         if (!counter) return
         announcements.current?.enqueue(ticketAnnouncement(number, counter), {
+          ticketId: id,
+          valid() {
+            const latest = client.getQueryData<Awaited<ReturnType<typeof displaySnapshot>>>(queryKey)?.data
+            if (!latest || revision === undefined || (latest.branch_revision ?? 0) < revision) return true
+            return latest.active_calls.some((ticket) => ticket.id === id && ticket.status === "CALLED")
+          },
           beforeSpeak() {
-            // The announcement tile must commit before the browser starts speech.
-            if (view === "service") flushSync(() => setAnnouncing({ id, number, counter }))
             console.debug("display.audio.started", details)
           },
           afterSpeak() {
-            setAnnouncing(undefined)
             console.debug("display.audio.finished", details)
           },
         })
@@ -218,19 +232,13 @@ export function DisplayScreen({
       connection.stop()
       announcements.current?.clear()
     }
-  }, [branchId, client, csrf, endpoint, expired, view])
+  }, [branchId, client, csrf, endpoint, expired, view, waitingLimit])
 
   const state = expired ? undefined : query.data?.data
   const liveEvents = expired ? [] : events.filter((event) => event.branch_id === branchId)
   const { active, waiting, totalWaiting, gap } = projectTickets(state, liveEvents)
   const snapshotRevision = state?.branch_revision
-  useEffect(() => {
-    if (snapshotRevision === undefined) return
-    setEvents((previous) => {
-      const remaining = previous.filter((event) => event.branch_id === branchId && event.branch_revision > snapshotRevision)
-      return remaining.length === previous.length ? previous : remaining
-    })
-  }, [branchId, snapshotRevision])
+  // projectTickets ignores covered revisions. The next event prunes them on merge.
   useEffect(() => {
     if (gap) console.warn("display.event.revision_gap", { branchId, snapshotRevision })
   }, [branchId, gap, snapshotRevision])
@@ -269,13 +277,6 @@ export function DisplayScreen({
           )}
         </div>
       )}
-      {view === "service" && announcing && !expired && (
-        <section aria-label="Now announcing" className="flex shrink-0 flex-wrap items-center gap-x-4 rounded-lg border border-primary bg-primary px-4 py-2 text-primary-foreground">
-          <h2 className="font-semibold">Now announcing</h2>
-          <strong className="qpass-ticket-calling tabular-nums">{announcing.number}</strong>
-          <span className="qpass-counter">{/^counter\b/i.test(announcing.counter) ? announcing.counter : "Counter " + announcing.counter}</span>
-        </section>
-      )}
       {ready ? view === "queue" ? (
         <WaitingRail tickets={waiting} total={totalWaiting} columns={displayOptions.columns} limit={displayOptions.waitingLimit} />
       ) : (
@@ -284,10 +285,8 @@ export function DisplayScreen({
             tickets={orderedCalls}
             options={displayOptions}
             calling
-            highlighted={announcing?.id}
-            pageKey={orderedCalls[0]?.id === latestCall?.id ? latestCall?.eventId : orderedCalls[0]?.id}
           />
-          <ActiveStage tickets={serving} options={displayOptions} pageKey={serving[0]?.id} />
+          <ActiveStage tickets={serving} options={displayOptions} />
         </div>
       ) : (
         <section className="grid flex-1 place-content-center text-center">
@@ -419,7 +418,7 @@ export function DisplayScreen({
   )
 }
 
-type DisplayState = Awaited<ReturnType<typeof displayState>>["data"]
+type DisplayState = Awaited<ReturnType<typeof displaySnapshot>>["data"]
 type ActiveTicket = ReturnType<typeof projectTickets>["active"][number]
 type WaitingTicket = DisplayState["waiting_tickets"][number]
 
@@ -444,14 +443,10 @@ function ActiveStage({
   tickets,
   options,
   calling = false,
-  highlighted,
-  pageKey,
 }: {
   tickets: ActiveTicket[]
   options: DisplayOptions
   calling?: boolean
-  highlighted?: string
-  pageKey?: string
 }) {
   const hasTickets = tickets.length > 0
   const spotlight = calling && tickets.length === 1
@@ -459,11 +454,9 @@ function ActiveStage({
     <li
       key={ticket.id}
       className={
-        ticket.id === highlighted
-          ? "flex min-w-0 flex-wrap items-center justify-between gap-x-2 rounded-lg border border-primary bg-primary text-primary-foreground ring-2 ring-inset ring-primary-foreground/50 px-2 py-1"
-          : calling
-            ? "flex min-w-0 flex-wrap items-center justify-between gap-x-2 rounded-lg border border-primary bg-primary text-primary-foreground px-2 py-1"
-            : "flex min-w-0 flex-wrap items-center justify-between gap-x-2 rounded-lg border-b border-border px-2 py-1"
+        calling
+          ? "flex min-w-0 flex-wrap items-center justify-between gap-x-2 rounded-lg border border-primary bg-primary text-primary-foreground px-2 py-1"
+          : "flex min-w-0 flex-wrap items-center justify-between gap-x-2 rounded-lg border-b border-border px-2 py-1"
       }
     >
       <strong
@@ -508,7 +501,7 @@ function ActiveStage({
       {tickets.length === 1 ? (
         <ul className="mt-2 grid min-h-0 flex-1 grid-cols-1 overflow-y-auto">{tickets.map(renderTicket)}</ul>
       ) : hasTickets ? (
-        <QueueCarousel key={pageKey}
+        <QueueCarousel
           items={tickets} itemKey={(ticket) => ticket.id} renderItem={renderTicket}
           interval={(calling ? options.callingSeconds : options.servingSeconds) * 1000}
           maxColumns={options.columns}

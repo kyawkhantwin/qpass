@@ -42,3 +42,27 @@ func TestLoad(t *testing.T) {
 		t.Fatal("database session timezone must be UTC")
 	}
 }
+
+func TestMessagingConfig(t *testing.T) {
+	t.Setenv("APP_ENV", "test")
+	t.Setenv("JWT_SECRET", base64.StdEncoding.EncodeToString([]byte(strings.Repeat("x", 32))))
+	t.Setenv("REALTIME_TRANSPORT", "jetstream")
+	t.Setenv("NATS_PASSWORD", "test-isolated-pass")
+	t.Setenv("REALTIME_EPOCH", "")
+	if _, err := Load(); err == nil {
+		t.Fatal("missing boundary")
+	}
+	t.Setenv("REALTIME_EPOCH", "pilot")
+	c, err := Load()
+	if err != nil || c.Messaging.Mode != "jetstream" || c.Messaging.Stream != "QPASS_EVENTS" {
+		t.Fatal("messaging configuration", err)
+	}
+	for _, key := range []string{"OUTBOX_WORKERS", "NATS_PUBLISH_TIMEOUT", "NATS_MAX_BYTES", "NATS_REPLICAS", "NATS_URL", "REALTIME_TRANSPORT"} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, "0")
+			if _, err := Load(); err == nil {
+				t.Fatal("accepted invalid setting")
+			}
+		})
+	}
+}

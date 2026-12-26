@@ -7,7 +7,9 @@ The entry point is `go run ./cmd/api`. It uses the standard-library HTTP router 
 - `GET /health/live` returns 200 when the process is running.
 - `GET /health/ready` returns 200 when PostgreSQL responds within the configured query timeout, or 503 while unavailable or draining.
 
-The [seven-table Goose migrations](migrations/qms) target a fresh database and run separately from API startup. With Goose installed, set `GOOSE_DRIVER=postgres` and set `GOOSE_DBSTRING` to the migration connection string. Run `goose -dir migrations/qms up`. The setup below runs the earlier prototype and uses its separate development schema.
+See the [JetStream operations guide](../deploy/JETSTREAM.md) for local, shadow and JetStream delivery, migration 8, tests and rollback. The modular API uses Go 1.26.
+
+The [Goose migrations](migrations/qms) target a fresh database and run separately from API startup. With Goose installed, set `GOOSE_DRIVER=postgres` and set `GOOSE_DBSTRING` to the migration connection string. Run `goose -dir migrations/qms up`. The setup below runs the earlier prototype and uses its separate development schema.
 
 ### Authentication and branch administration
 

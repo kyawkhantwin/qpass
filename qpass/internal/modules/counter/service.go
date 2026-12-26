@@ -300,7 +300,7 @@ func (s Service) transitionOperatorCounter(ctx context.Context, actor identity.P
 			updated, err = tx.GetWithServices(ctx, branchID, current.ID)
 			return err
 		}
-		updated, err = tx.UpdateStatus(ctx, branchID, current.ID, nextStatus)
+		updated, err = tx.UpdateStatus(ctx, branchID, current.ID, current.Status, nextStatus)
 		return err
 	})
 	return updated, err

@@ -95,3 +95,46 @@ test("snapshot bursts coalesce and a failed request still gets its pending follo
     refresh.dispose()
   }
 })
+
+test("continuous new calls and service starts do not starve older pages", async () => {
+  const { carouselPage } = await import("../src/features/display/carousel-page.ts")
+  for (const capacity of [1, 2, 8, 20]) {
+    const original = Array.from({ length: 100 }, (_, index) => String(index))
+    const ids = [...original]
+    const shown = new Set()
+    let pending
+    for (let frame = 0; frame < 101; frame++) {
+      ids.unshift("new-" + frame)
+      const page = carouselPage(ids, capacity, pending)
+      assert.ok(page.current.length <= capacity)
+      assert.equal(new Set(page.current).size, page.current.length)
+      for (const id of page.current) shown.add(id)
+      pending = page.remaining
+    }
+    assert.ok(original.every((id) => shown.has(id)))
+  }
+})
+
+test("a 500-ticket active snapshot survives reconciliation and every ticket can render", async () => {
+  const { carouselPage } = await import("../src/features/display/carousel-page.ts")
+  const active = Array.from({ length: 500 }, (_, index) => ({
+    id: "ticket-" + index,
+    ticket_number: "T-" + index,
+    status: index < 250 ? "CALLED" : "SERVING",
+    called_at: "2026-12-19T00:00:00Z",
+  }))
+  const projected = projectTickets({ active_calls: active, waiting_tickets: [], branch_revision: 100 }, []).active
+  assert.deepEqual(new Set(projected.map(({ id }) => id)), new Set(active.map(({ id }) => id)))
+  for (const status of ["CALLED", "SERVING"]) {
+    const ids = projected.filter((ticket) => ticket.status === status).map(({ id }) => id)
+    assert.equal(ids.length, 250)
+    const shown = new Set()
+    let pending
+    for (let page = 0; page < ids.length; page++) {
+      const result = carouselPage(ids, 10, pending)
+      result.current.forEach((id) => shown.add(id))
+      pending = result.remaining
+    }
+    assert.deepEqual(shown, new Set(ids))
+  }
+})

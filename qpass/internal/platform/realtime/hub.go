@@ -3,6 +3,7 @@ package realtime
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 
 	"github.com/coder/websocket"
 	"qpass/internal/shared/identity"
@@ -28,6 +29,7 @@ func (c *Client) closeSend() {
 }
 
 type Hub struct {
+	Dropped      atomic.Int64
 	mu           sync.RWMutex
 	rooms        map[string]map[*Client]struct{}
 	branchCounts map[string]int
@@ -103,6 +105,7 @@ func (h *Hub) Broadcast(room string, payload []byte) {
 	h.mu.RUnlock()
 
 	for _, c := range slow {
+		h.Dropped.Add(1)
 		h.Unregister(c)
 		if c.onSlow != nil {
 			c.onSlow()
@@ -111,7 +114,7 @@ func (h *Hub) Broadcast(room string, payload []byte) {
 			c.cancel()
 		}
 		if c.Conn != nil {
-			_ = c.Conn.Close(websocket.StatusPolicyViolation, "slow consumer")
+			_ = c.Conn.CloseNow()
 		}
 	}
 }
@@ -139,7 +142,7 @@ func (h *Hub) Shutdown(ctx context.Context) {
 			c.cancel()
 		}
 		if c.Conn != nil {
-			_ = c.Conn.Close(websocket.StatusGoingAway, "server shutting down")
+			_ = c.Conn.CloseNow()
 		}
 	}
 
@@ -154,16 +157,37 @@ func (h *Hub) Shutdown(ctx context.Context) {
 	}
 }
 
-func (h *Hub) Track(fn func()) {
+func (h *Hub) Track(fn func()) bool {
+	h.mu.Lock()
+	if h.stopped {
+		h.mu.Unlock()
+		return false
+	}
 	h.wg.Add(1)
+	h.mu.Unlock()
 	go func() {
 		defer h.wg.Done()
 		fn()
 	}()
+	return true
 }
 
 func (h *Hub) RoomSize(room string) int {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return len(h.rooms[room])
+}
+
+func (h *Hub) Active() int { h.mu.RLock(); defer h.mu.RUnlock(); return len(h.clients) }
+
+// Reconcile asks existing sockets to use their normal reconnect + snapshot
+// flow after a gateway subscription has been established again.
+func (h *Hub) Reconcile() {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	for c := range h.clients {
+		if c.cancel != nil {
+			c.cancel()
+		}
+	}
 }

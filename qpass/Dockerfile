@@ -1,4 +1,4 @@
-FROM golang:1.25-alpine AS builder
+FROM golang:1.26-alpine AS builder
 
 WORKDIR /app
 
@@ -12,6 +12,9 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/qms-api ./cmd/api 
     && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/qms-seed ./cmd/seed
 
 FROM alpine:3.22
+
+ARG APP_VERSION=2.0.2
+ENV APP_VERSION=${APP_VERSION}
 
 RUN addgroup -S qms \
     && adduser -S qms -G qms

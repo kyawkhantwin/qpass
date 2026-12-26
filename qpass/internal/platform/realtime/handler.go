@@ -165,7 +165,7 @@ func (h *Handler) Connect(w http.ResponseWriter, r *http.Request) {
 	connectedAt := time.Now()
 	h.logger.Info("websocket connected", "connection_id", client.ID, "actor_id", client.ActorID, "branch_id", client.BranchID, "room", client.Room)
 
-	h.hub.Track(func() {
+	if !h.hub.Track(func() {
 		defer func() {
 			connCancel()
 			h.hub.Unregister(client)
@@ -173,7 +173,11 @@ func (h *Handler) Connect(w http.ResponseWriter, r *http.Request) {
 			h.logger.Info("websocket disconnected", "connection_id", client.ID, "branch_id", client.BranchID, "duration_ms", time.Since(connectedAt).Milliseconds())
 		}()
 		h.serveConnection(connCtx, connCancel, client)
-	})
+	}) {
+		connCancel()
+		h.hub.Unregister(client)
+		_ = conn.CloseNow()
+	}
 }
 
 func (h *Handler) serveConnection(ctx context.Context, cancel context.CancelFunc, client *Client) {

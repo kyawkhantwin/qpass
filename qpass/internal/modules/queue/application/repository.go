@@ -51,6 +51,14 @@ type DisplayWaitingTicket struct {
 	Service  string    `json:"service_name"`
 }
 
+type DisplayView uint8
+
+const (
+	DisplayAll DisplayView = iota
+	DisplayActive
+	DisplayWaiting
+)
+
 type DisplayState struct {
 	BranchRevision int64                  `json:"branch_revision"`
 	WaitingTickets []DisplayWaitingTicket `json:"waiting_tickets"`
@@ -115,16 +123,20 @@ type Repository interface {
 	CounterQueue(ctx context.Context, branchID, userID, businessDate string, status domain.TicketStatus, ticketNumber string, limit, offset int) ([]domain.Ticket, int, error)
 	CounterCurrentTicket(ctx context.Context, branchID, userID string) (*domain.Ticket, error)
 	BranchInfo(ctx context.Context, branchID string) (BranchInfo, error)
-	DisplayState(ctx context.Context, branch BranchInfo, businessDate string) (DisplayState, error)
+	DisplayState(ctx context.Context, branch BranchInfo, businessDate string, waitingLimit int, view DisplayView) (DisplayState, error)
 }
 
 type TxRepository interface {
+	Reserve(context.Context, Command) ([]byte, error)
+	Remember(context.Context, Command, []byte) error
+	TransferTarget(context.Context, string, string) (ServiceState, error)
 	ResetServiceSequence(ctx context.Context, branchID, serviceID, businessDate string) (int, error)
 	FindByRequestID(ctx context.Context, requestID string) (domain.Ticket, bool, error)
 	LockBranch(ctx context.Context, branchID string) (BranchInfo, error)
 	LockService(ctx context.Context, branchID, serviceID string) (ServiceState, error)
 	NextServiceSequence(ctx context.Context, branchID, serviceID, businessDate string) (prefix string, seq int, err error)
 	InsertTicket(ctx context.Context, params InsertTicketParams) (domain.Ticket, error)
+	Enqueue(context.Context, QueueNotification) error
 	InsertEvent(ctx context.Context, params InsertEventParams) (domain.Event, error)
 	LockCounterByOperator(ctx context.Context, branchID, userID string) (CounterState, error)
 	HasCounterActiveTicket(ctx context.Context, branchID, counterID string) (bool, error)

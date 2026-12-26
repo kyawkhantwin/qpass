@@ -16,7 +16,14 @@ export function createAnnouncementQueue(options: {
   chime: () => void
   onSpeechError?: () => void
 }) {
-  type Announcement = { message: string; beforeSpeak?: () => void; afterSpeak?: () => void }
+  type Announcement = {
+    message: string
+    queuedAt: number
+    ticketId?: string
+    valid?: () => boolean
+    beforeSpeak?: () => void
+    afterSpeak?: () => void
+  }
   const pending: Announcement[] = []
   let active: Announcement | undefined
   let running = false
@@ -25,7 +32,10 @@ export function createAnnouncementQueue(options: {
 
   function next() {
     if (running || options.isMuted()) return
-    const announcement = pending.shift()
+    let announcement = pending.shift()
+    while (announcement && (performance.now() - announcement.queuedAt > 30_000 || announcement.valid?.() === false)) {
+      announcement = pending.shift()
+    }
     if (!announcement) return
     active = announcement
     running = true
@@ -107,9 +117,14 @@ export function createAnnouncementQueue(options: {
   }
 
   return {
-    enqueue(message: string, callbacks?: Pick<Announcement, "beforeSpeak" | "afterSpeak">) {
+    discard(ticketId: string) {
+      for (let index = pending.length - 1; index >= 0; index--) {
+        if (pending[index]?.ticketId === ticketId) pending.splice(index, 1)
+      }
+    },
+    enqueue(message: string, callbacks?: Omit<Announcement, "message" | "queuedAt">) {
       if (options.isMuted()) return
-      pending.push({ message, ...callbacks })
+      pending.push({ message, queuedAt: performance.now(), ...callbacks })
       next()
     },
     clear() {

@@ -18,15 +18,16 @@ import (
 )
 
 type HTTP struct {
-	service *Service
-	logger  *slog.Logger
-	timeout time.Duration
-	maxBody int64
-	limits  *limiter
+	service          *Service
+	logger           *slog.Logger
+	timeout          time.Duration
+	maxBody          int64
+	limits           *limiter
+	rateLimitEnabled bool
 }
 
-func Register(mux *http.ServeMux, service *Service, logger *slog.Logger, timeout time.Duration, maxBody int64) HTTP {
-	h := HTTP{service, logger, timeout, maxBody, &limiter{entries: make(map[string]limitEntry)}}
+func Register(mux *http.ServeMux, service *Service, logger *slog.Logger, timeout time.Duration, maxBody int64, rateLimitEnabled bool) HTTP {
+	h := HTTP{service, logger, timeout, maxBody, &limiter{entries: make(map[string]limitEntry)}, rateLimitEnabled}
 	mux.HandleFunc("POST /api/v1/auth/login", h.login(false))
 	mux.HandleFunc("POST /api/v1/auth/refresh", h.refresh(false))
 	mux.HandleFunc("POST /api/v1/auth/revoke-refresh", h.refresh(true))
@@ -154,7 +155,7 @@ func (h HTTP) protect(userOnly bool, next func(http.ResponseWriter, *http.Reques
 			httpapi.Error(w, r, 403, "FORBIDDEN", "This operation requires a staff account.")
 			return
 		}
-		if !h.limits.allow("actor:"+p.ActorType+":"+p.Subject, 1200, 40, time.Now()) {
+		if h.rateLimitEnabled && !h.limits.allow("actor:"+p.ActorType+":"+p.Subject, 1200, 40, time.Now()) {
 			rateLimited(w, r, "1")
 			return
 		}
@@ -211,7 +212,7 @@ type limiter struct {
 }
 
 func (h HTTP) allow(w http.ResponseWriter, r *http.Request, key string, perMinute int) bool {
-	if h.limits.allow(key, perMinute, perMinute, time.Now()) {
+	if !h.rateLimitEnabled || h.limits.allow(key, perMinute, perMinute, time.Now()) {
 		return true
 	}
 	rateLimited(w, r, "60")

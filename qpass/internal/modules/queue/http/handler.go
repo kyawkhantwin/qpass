@@ -6,6 +6,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"time"
 
 	"golang.org/x/time/rate"
 	"qpass/internal/modules/queue/application"
@@ -74,6 +76,8 @@ func (h *Handler) Register(mux *http.ServeMux, secure func(string, http.HandlerF
 
 	// Public display state (authenticated TV / staff)
 	mux.Handle("GET /api/v1/display/state", secure("display.read", h.DisplayState))
+	mux.Handle("GET /api/v1/display/active", secure("display.read", h.displaySnapshot(application.DisplayActive)))
+	mux.Handle("GET /api/v1/display/waiting", secure("display.read", h.displaySnapshot(application.DisplayWaiting)))
 }
 
 func (h *Handler) ResetServiceSequence(w http.ResponseWriter, r *http.Request) {
@@ -321,17 +325,63 @@ func (h *Handler) ListTicketEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) DisplayState(w http.ResponseWriter, r *http.Request) {
-	actor, ok := identity.FromContext(r.Context())
-	if !ok {
-		httpapi.Error(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required.")
-		return
+	h.displaySnapshot(application.DisplayAll)(w, r)
+}
+
+type displayActiveTicket struct {
+	ID          string              `json:"id"`
+	Number      string              `json:"ticket_number"`
+	Status      domain.TicketStatus `json:"status"`
+	CounterCode string              `json:"counter_code,omitempty"`
+	CounterName string              `json:"counter_name,omitempty"`
+	CalledAt    *time.Time          `json:"called_at,omitempty"`
+	StartedAt   *time.Time          `json:"started_at,omitempty"`
+}
+
+func (h *Handler) displaySnapshot(view application.DisplayView) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, ok := identity.FromContext(r.Context())
+		if !ok {
+			httpapi.Error(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required.")
+			return
+		}
+		waitingLimit := 200
+		if raw := r.URL.Query().Get("waiting_limit"); raw != "" {
+			limit, err := strconv.Atoi(raw)
+			if err != nil || limit < 0 || limit > 200 {
+				httpapi.Error(w, r, http.StatusUnprocessableEntity, "INVALID_QUERY", "waiting_limit must be between 0 and 200.")
+				return
+			}
+			waitingLimit = limit
+		}
+		state, err := h.service.DisplaySnapshot(r.Context(), actor, r.URL.Query().Get("branch_id"), waitingLimit, view)
+		if err != nil {
+			httpapi.WriteAppError(w, r, h.logger, err)
+			return
+		}
+		switch view {
+		case application.DisplayActive:
+			active := make([]displayActiveTicket, 0, len(state.ActiveCalls))
+			calling := 0
+			for _, t := range state.ActiveCalls {
+				active = append(active, displayActiveTicket{ID: t.ID, Number: t.TicketNumber, Status: t.Status, CounterCode: t.CounterCode, CounterName: t.CounterName, CalledAt: t.CalledAt, StartedAt: t.StartedAt})
+				if t.Status == "CALLED" {
+					calling++
+				}
+			}
+			httpapi.Success(w, r, http.StatusOK, map[string]any{
+				"branch": state.Branch, "branch_revision": state.BranchRevision, "business_date": state.BusinessDate, "generated_at": state.GeneratedAt,
+				"active_calls": active, "total_calling": calling, "total_serving": len(active) - calling, "total_active": len(active),
+			})
+		case application.DisplayWaiting:
+			httpapi.Success(w, r, http.StatusOK, map[string]any{
+				"branch": state.Branch, "branch_revision": state.BranchRevision, "business_date": state.BusinessDate, "generated_at": state.GeneratedAt,
+				"waiting_tickets": state.WaitingTickets, "waiting_counts": state.WaitingCounts, "total_waiting": state.TotalWaiting,
+			})
+		default:
+			httpapi.Success(w, r, http.StatusOK, state)
+		}
 	}
-	state, err := h.service.DisplayState(r.Context(), actor, r.URL.Query().Get("branch_id"))
-	if err != nil {
-		httpapi.WriteAppError(w, r, h.logger, err)
-		return
-	}
-	httpapi.Success(w, r, http.StatusOK, state)
 }
 
 func (h *Handler) decodeOptionalAction(w http.ResponseWriter, r *http.Request) (ActionRequest, bool) {

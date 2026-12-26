@@ -71,4 +71,12 @@ test("speaks calls in sequence and clears queued audio on mute", (context) => {
     assert.equal(visibleTicket, "B" + index)
     spoken[index + 3].onend()
   }
+  enqueue("C001")
+  queue.enqueue("cancelled", { ticketId: "cancelled" })
+  queue.enqueue("already served", { valid: () => false })
+  queue.enqueue("recall", { ticketId: "C001" })
+  queue.discard("cancelled")
+  spoken.at(-1).onend()
+  assert.equal(spoken.at(-1).text, "recall")
+  spoken.at(-1).onend()
 })

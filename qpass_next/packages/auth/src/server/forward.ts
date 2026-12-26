@@ -5,7 +5,7 @@ import { branchSchema, branchStatusSchema, createBranchSchema, updateBranchSchem
 import { apiSuccessSchema } from "@qms/contracts/common/api.schema"
 import { paginatedResponseSchema } from "@qms/contracts/common/pagination.schema"
 import { counterSchema } from "@qms/contracts/counter/counter.schema"
-import { displayStateSchema } from "@qms/contracts/display/display.schema"
+import { displayActiveSchema, displayStateSchema, displayWaitingSchema } from "@qms/contracts/display/display.schema"
 import { callNextResultSchema, currentTicketSchema, ticketSchema } from "@qms/contracts/queue/ticket.schema"
 import { failure, json, readJson, trustedOrigin, upstream, upstreamFailure } from "./http"
 import { activeAccessToken, clearSession, readSession, validCsrf, type Application } from "./session"
@@ -82,7 +82,9 @@ const rules: Record<Application, Rule[]> = {
     { method: "POST", path: new RegExp("^/counter/tickets/" + id + "/transfer$", "i"), body: action.extend({ target_service_id: z.uuid(), reason: z.string().trim().min(1).max(500) }), response: apiSuccessSchema(ticketSchema) },
   ],
   display: [
-    { method: "GET", path: /^\/display\/state$/, response: apiSuccessSchema(displayStateSchema) },
+    { method: "GET", path: /^\/display\/active$/, response: apiSuccessSchema(displayActiveSchema) },
+    { method: "GET", path: /^\/display\/waiting$/, query: z.object({ waiting_limit: z.string().regex(/^\d{1,3}$/).optional() }).strict(), response: apiSuccessSchema(displayWaitingSchema) },
+    { method: "GET", path: /^\/display\/state$/, query: z.object({ waiting_limit: z.string().regex(/^\d{1,3}$/).optional() }).strict(), response: apiSuccessSchema(displayStateSchema) },
   ],
 }
 const realtime: Rule = {

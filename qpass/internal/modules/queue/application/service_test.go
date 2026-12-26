@@ -72,7 +72,7 @@ func (f *fakeQueueRepo) BranchInfo(_ context.Context, branchID string) (BranchIn
 	}
 	return f.branch, nil
 }
-func (f *fakeQueueRepo) DisplayState(_ context.Context, b BranchInfo, date string) (DisplayState, error) {
+func (f *fakeQueueRepo) DisplayState(_ context.Context, b BranchInfo, date string, _ int, _ DisplayView) (DisplayState, error) {
 	return DisplayState{Branch: b, BusinessDate: date}, nil
 }
 
@@ -280,4 +280,12 @@ func TestQueueApplicationWorkflow(t *testing.T) {
 	if err != nil || !res2.Created || res2.Ticket.TicketNumber != "A-0002" {
 		t.Fatalf("publish failure must not fail committed command: %+v, err=%v", res2, err)
 	}
+}
+
+func (*fakeQueueRepo) Enqueue(context.Context, QueueNotification) error { return nil }
+
+func (*fakeQueueRepo) Reserve(context.Context, Command) ([]byte, error) { return nil, nil }
+func (*fakeQueueRepo) Remember(context.Context, Command, []byte) error  { return nil }
+func (f *fakeQueueRepo) TransferTarget(ctx context.Context, b, id string) (ServiceState, error) {
+	return f.LockService(ctx, b, id)
 }

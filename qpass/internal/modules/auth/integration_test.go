@@ -100,7 +100,7 @@ func TestAuthenticationPostgres(t *testing.T) {
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	mux := http.NewServeMux()
-	guard := Register(mux, service, logger, 3*time.Second, 1024)
+	guard := Register(mux, service, logger, 3*time.Second, 1024, true)
 	branch.Register(mux, guard.Require, branch.Service{Repo: branch.Postgres{DB: db}}, logger, 1024)
 	handler := httpapi.Middleware(mux, logger)
 	request := func(method, path, token string, body any, want int) *httptest.ResponseRecorder {

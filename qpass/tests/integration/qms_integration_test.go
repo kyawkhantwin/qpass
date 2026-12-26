@@ -33,13 +33,14 @@ import (
 	"qpass/internal/platform/config"
 	"qpass/internal/platform/database"
 	"qpass/internal/platform/httpapi"
+	"qpass/internal/platform/outbox"
 	"qpass/internal/platform/realtime"
 	"qpass/internal/platform/security"
 	"qpass/internal/platform/validation"
 	"qpass/internal/shared/identity"
 )
 
-func setupTestDB(t *testing.T) (*pgxpool.Pool, func()) {
+func setupTestDB(t testing.TB) (*pgxpool.Pool, func()) {
 	t.Helper()
 	dsn := os.Getenv("QPASS_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -172,7 +173,7 @@ func TestQMSEndToEndAndConcurrency(t *testing.T) {
 	limiter := httpapi.NewRateLimiter(10000, time.Minute)
 	hub := realtime.NewHub(100)
 	defer hub.Shutdown(context.Background())
-	tickets := realtime.NewTicketStore(30*time.Second, 1000)
+	tickets := realtime.NewSharedTicketStore(db, 30*time.Second, 1000)
 	cfg := config.Config{
 		QueryTimeout:              5 * time.Second,
 		MaxBodyBytes:              1 << 20,
@@ -186,13 +187,13 @@ func TestQMSEndToEndAndConcurrency(t *testing.T) {
 	}
 
 	mux := http.NewServeMux()
-	guard := auth.Register(mux, authSvc, logger, 5*time.Second, cfg.MaxBodyBytes)
+	guard := auth.Register(mux, authSvc, logger, 5*time.Second, cfg.MaxBodyBytes, true)
 	branch.Register(mux, guard.Require, branch.Service{Repo: branch.Postgres{DB: db}}, logger, cfg.MaxBodyBytes)
 	user.Register(mux, guard.Require, user.Service{Repo: user.Postgres{DB: db, Logger: logger}, Passwords: passwords}, val, logger, cfg.MaxBodyBytes)
 	service.Register(mux, guard.Require, service.Service{Repo: service.Postgres{DB: db, Logger: logger}}, val, logger, cfg.MaxBodyBytes)
-	counter.Register(mux, guard.Require, counter.Service{Repo: counter.Postgres{DB: db, Logger: logger}}, val, logger, cfg.MaxBodyBytes)
+	counter.Register(mux, guard.Require, counter.Service{Repo: counter.Postgres{DB: db, Logger: logger, Delivery: outbox.Route{Mode: "shadow"}}}, val, logger, cfg.MaxBodyBytes)
 	qSvc := queueapp.Service{
-		Repo:      queuepostgres.Repository{DB: db, Logger: logger},
+		Repo:      queuepostgres.Repository{DB: db, Logger: logger, Delivery: outbox.Route{Mode: "shadow"}},
 		Publisher: realtime.Publisher{Hub: hub},
 		Logger:    logger,
 		Now:       clk.Get,
@@ -601,4 +602,50 @@ func TestQMSEndToEndAndConcurrency(t *testing.T) {
 			t.Fatalf("ticket status mutated despite rollback: got %s, want CALLED", statusAfter)
 		}
 	})
+}
+
+func TestServiceSequenceResetBeforeLimit(t *testing.T) {
+	db, cleanup := setupTestDB(t)
+	defer cleanup()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	branchID := uuid.NewString()
+	serviceID := uuid.NewString()
+	now := time.Date(2026, 12, 4, 5, 0, 0, 0, time.UTC)
+
+	if _, err := db.Exec(ctx, "INSERT INTO branches(id,code,name,timezone) VALUES($1,'RST','Reset','Asia/Yangon')", branchID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO services(id,branch_id,name,prefix,last_number,last_sequence_date)
+		VALUES($1,$2,'Reset Service','R',42,'2026-12-03')`, serviceID, branchID); err != nil {
+		t.Fatal(err)
+	}
+
+	app := queueapp.Service{
+		Repo:   queuepostgres.Repository{DB: db, Logger: logger},
+		Logger: logger,
+		Now:    func() time.Time { return now },
+	}
+	admin := identity.Principal{ActorType: "USER", Role: identity.Admin, BranchID: branchID, Subject: uuid.NewString()}
+
+	batch, err := app.ResetServiceSequence(ctx, admin, "", serviceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if batch != 2 {
+		t.Fatalf("sequence batch = %d, want 2", batch)
+	}
+
+	var lastNumber int
+	var storedBatch int
+	var date string
+	if err := db.QueryRow(ctx, `SELECT last_number, sequence_batch, last_sequence_date::text FROM services WHERE id = $1`, serviceID).
+		Scan(&lastNumber, &storedBatch, &date); err != nil {
+		t.Fatal(err)
+	}
+	if lastNumber != 0 || storedBatch != 2 || date != "2026-12-04" {
+		t.Fatalf("service sequence = %d, batch = %d, date = %s", lastNumber, storedBatch, date)
+	}
 }

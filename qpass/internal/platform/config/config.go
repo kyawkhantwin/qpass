@@ -17,9 +17,10 @@ import (
 )
 
 type Config struct {
+	Messaging                 Messaging
 	Environment               string        `env:"APP_ENV" envDefault:"development"`
 	Name                      string        `env:"APP_NAME" envDefault:"qms-backend"`
-	Version                   string        `env:"APP_VERSION" envDefault:"1.6.0"`
+	Version                   string        `env:"APP_VERSION" envDefault:"2.0.2"`
 	Host                      string        `env:"HTTP_HOST" envDefault:"127.0.0.1"`
 	Port                      uint16        `env:"HTTP_PORT" envDefault:"8080"`
 	ReadHeaderTimeout         time.Duration `env:"HTTP_READ_HEADER_TIMEOUT" envDefault:"5s"`
@@ -28,6 +29,7 @@ type Config struct {
 	IdleTimeout               time.Duration `env:"HTTP_IDLE_TIMEOUT" envDefault:"60s"`
 	ShutdownTimeout           time.Duration `env:"HTTP_SHUTDOWN_TIMEOUT" envDefault:"15s"`
 	MaxHeaderBytes            int           `env:"HTTP_MAX_HEADER_BYTES" envDefault:"32768"`
+	RateLimitEnabled          bool          `env:"RATE_LIMIT_ENABLED" envDefault:"true"`
 	DatabaseURL               string        `env:"DATABASE_URL"`
 	MaxConnections            int32         `env:"DATABASE_MAX_CONNECTIONS" envDefault:"20"`
 	MinConnections            int32         `env:"DATABASE_MIN_CONNECTIONS" envDefault:"2"`
@@ -66,6 +68,9 @@ func Load() (Config, error) {
 	var c Config
 	if err := env.Parse(&c); err != nil {
 		return c, errors.New("invalid environment configuration")
+	}
+	if err := c.Messaging.Validate(); err != nil {
+		return c, err
 	}
 	return c, c.validate()
 }

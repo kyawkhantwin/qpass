@@ -117,6 +117,9 @@ func isTrusted(addr netip.Addr, trusted []netip.Prefix) bool {
 
 // LimitHandler wraps next with a rate limit keyed by keyFn.
 func LimitHandler(limiter *RateLimiter, prefix string, rps rate.Limit, burst int, retrySeconds int, keyFn func(*http.Request) string, next http.Handler) http.Handler {
+	if limiter == nil {
+		return next
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := prefix + ":" + keyFn(r)
 		if !limiter.Allow(key, rps, burst) {

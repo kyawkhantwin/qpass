@@ -3,7 +3,11 @@ package queuepostgres
 import (
 	"context"
 	"errors"
+	"github.com/jackc/pgx/v5/pgconn"
 	"log/slog"
+	"math/rand/v2"
+	"qpass/internal/platform/outbox"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -15,11 +19,15 @@ import (
 )
 
 type Repository struct {
-	DB     *pgxpool.Pool
-	Logger *slog.Logger
+	Delivery outbox.Route
+	DB       *pgxpool.Pool
+	Logger   *slog.Logger
 }
 
-type txRepo struct{ pgx.Tx }
+type txRepo struct {
+	pgx.Tx
+	delivery outbox.Route
+}
 
 const ticketBaseCols = `
 	qt.id::text, qt.branch_id::text, qt.original_service_id::text, qt.service_id::text,
@@ -83,9 +91,22 @@ func mapTicketError(err error) error {
 }
 
 func (r Repository) WithinTransaction(ctx context.Context, fn func(application.TxRepository) error) error {
-	return database.WithTransaction(ctx, r.DB, r.Logger, pgx.TxOptions{}, func(tx pgx.Tx) error {
-		return fn(txRepo{tx})
-	})
+	// Only retry a confirmed abort. An ambiguous commit must never replay a cashier command.
+	for attempt := 0; ; attempt++ {
+		err := database.WithTransaction(ctx, r.DB, r.Logger, pgx.TxOptions{}, func(tx pgx.Tx) error {
+			return fn(txRepo{tx, r.Delivery})
+		})
+		var txerr *observability.TransactionError
+		var pgerr *pgconn.PgError
+		if attempt >= 2 || !errors.As(err, &txerr) || txerr.State != "ROLLED_BACK" || !errors.As(err, &pgerr) || (pgerr.Code != "40P01" && pgerr.Code != "40001") {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10*time.Millisecond + rand.N(40*time.Millisecond)):
+		}
+	}
 }
 
 func (t txRepo) FindByRequestID(ctx context.Context, requestID string) (domain.Ticket, bool, error) {
@@ -114,23 +135,23 @@ func (t txRepo) LockBranch(ctx context.Context, branchID string) (application.Br
 	return b, err
 }
 
-func (t txRepo) LockService(ctx context.Context, branchID, serviceID string) (application.ServiceState, error) {
-	var s application.ServiceState
-	err := t.QueryRow(ctx, `
-		SELECT id::text, branch_id::text, name, COALESCE(name_mm, ''), prefix, is_active
-		FROM services WHERE branch_id = $1 AND id = $2 FOR UPDATE`, branchID, serviceID).
-		Scan(&s.ID, &s.BranchID, &s.Name, &s.NameMM, &s.Prefix, &s.Active)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return s, apperror.NotFound("Service not found.")
-	}
-	return s, err
+func (t txRepo) LockService(ctx context.Context, b, id string) (application.ServiceState, error) {
+	return t.service(ctx, b, id, " FOR UPDATE")
 }
 
-func (t txRepo) ServiceSummary(ctx context.Context, branchID, serviceID string) (application.ServiceState, error) {
+// Transfers share the target service lock with one another. Keep service
+// availability stable until commit without taking an exclusive sequence lock.
+func (t txRepo) TransferTarget(ctx context.Context, b, id string) (application.ServiceState, error) {
+	return t.service(ctx, b, id, " FOR SHARE")
+}
+func (t txRepo) ServiceSummary(ctx context.Context, b, id string) (application.ServiceState, error) {
+	return t.service(ctx, b, id, "")
+}
+func (t txRepo) service(ctx context.Context, branchID, serviceID, lock string) (application.ServiceState, error) {
 	var s application.ServiceState
 	err := t.QueryRow(ctx, `
 		SELECT id::text, branch_id::text, name, COALESCE(name_mm, ''), prefix, is_active
-		FROM services WHERE branch_id = $1 AND id = $2`, branchID, serviceID).
+		FROM services WHERE branch_id = $1 AND id = $2 `+lock, branchID, serviceID).
 		Scan(&s.ID, &s.BranchID, &s.Name, &s.NameMM, &s.Prefix, &s.Active)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return s, apperror.NotFound("Service not found.")
@@ -164,12 +185,13 @@ func (t txRepo) NextServiceSequence(ctx context.Context, branchID, serviceID, bu
 func (t txRepo) ResetServiceSequence(ctx context.Context, branchID, serviceID, businessDate string) (int, error) {
 	var batch int
 	err := t.QueryRow(ctx, `
-		UPDATE services SET last_number = 0, sequence_batch = sequence_batch + 1, updated_at = clock_timestamp()
+		UPDATE services
+		SET last_number = 0, sequence_batch = sequence_batch + 1,
+			last_sequence_date = $3::date, updated_at = clock_timestamp()
 		WHERE id = $1 AND branch_id = $2 AND is_active
-			AND last_sequence_date = $3::date AND last_number >= 3000
 		RETURNING sequence_batch`, serviceID, branchID, businessDate).Scan(&batch)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, apperror.Conflict("SEQUENCE_RESET_UNAVAILABLE", "An active service must reach ticket number 3000 in its current batch today.")
+		return 0, apperror.Conflict("SEQUENCE_RESET_UNAVAILABLE", "Only an active service can reset its queue number.")
 	}
 	return batch, err
 }
@@ -289,4 +311,8 @@ func (t txRepo) TransitionTicket(ctx context.Context, p application.TransitionTi
 		p.BranchID, p.TicketID, string(p.NextStatus), p.TargetService,
 		p.ClearCounter, p.CounterID, p.ServedBy, p.ResetQueueTime, string(p.Action),
 	))
+}
+
+func (t txRepo) Enqueue(ctx context.Context, n application.QueueNotification) error {
+	return t.delivery.Insert(ctx, t.Tx, n)
 }

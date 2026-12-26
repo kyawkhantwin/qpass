@@ -8,14 +8,14 @@ import (
 )
 
 type QueueNotification struct {
-	BranchRevision int64
-	RequestID      string
-	EventID        string
-	Type           string
-	BranchID       string
-	OccurredAt     time.Time
-	DisplayPublic  bool
-	Data           NotificationData
+	BranchRevision int64            `json:"branch_revision"`
+	RequestID      string           `json:"request_id"`
+	EventID        string           `json:"event_id"`
+	Type           string           `json:"event_type"`
+	BranchID       string           `json:"branch_id"`
+	OccurredAt     time.Time        `json:"occurred_at"`
+	DisplayPublic  bool             `json:"display_public"`
+	Data           NotificationData `json:"data"`
 }
 
 type NotificationData struct {

@@ -21,6 +21,26 @@ x-web-env: &web-env
   WS_PUBLIC_URL: ${WS_PUBLIC_URL:?Set WS_PUBLIC_URL}
 
 services:
+  nats:
+    profiles: [messaging]
+    image: nats:2.14.11-alpine
+    entrypoint: ["/bin/sh", "-ec"]
+    command: ['test "$${#NATS_PASSWORD}" -ge 16 && exec nats-server -c /etc/nats/qpass.conf']
+    restart: unless-stopped
+    stop_grace_period: 30s
+    logging: *logging
+    networks: [messaging]
+    environment:
+      NATS_PASSWORD: ${NATS_PASSWORD:-}
+    volumes:
+      - ./nats.conf:/etc/nats/qpass.conf:ro
+      - nats-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
   postgres:
     image: postgres:17
     restart: unless-stopped
@@ -50,11 +70,30 @@ services:
         condition: service_healthy
 
   backend:
+    networks: [default, messaging]
+    stop_grace_period: 60s
     <<: *api-image
     restart: unless-stopped
     logging: *logging
     environment:
       APP_ENV: production
+      REALTIME_TRANSPORT: "${REALTIME_TRANSPORT:-local}"
+      REALTIME_EPOCH: "${REALTIME_EPOCH:-}"
+      NATS_URL: "${NATS_URL:-nats://nats:4222}"
+      NATS_PASSWORD: "${NATS_PASSWORD:-}"
+      NATS_STREAM: "${NATS_STREAM:-QPASS_EVENTS}"
+      NATS_REPLICAS: "${NATS_REPLICAS:-1}"
+      NATS_MAX_AGE: "${NATS_MAX_AGE:-72h}"
+      NATS_MAX_BYTES: "${NATS_MAX_BYTES:-1073741824}"
+      NATS_DUPLICATES: "${NATS_DUPLICATES:-2m}"
+      NATS_CONNECT_TIMEOUT: "${NATS_CONNECT_TIMEOUT:-5s}"
+      NATS_PUBLISH_TIMEOUT: "${NATS_PUBLISH_TIMEOUT:-5s}"
+      NATS_ACK_WAIT: "${NATS_ACK_WAIT:-15s}"
+      OUTBOX_WORKERS: "${OUTBOX_WORKERS:-2}"
+      OUTBOX_BATCH_SIZE: "${OUTBOX_BATCH_SIZE:-32}"
+      OUTBOX_POLL_INTERVAL: "${OUTBOX_POLL_INTERVAL:-250ms}"
+      OUTBOX_MAX_ATTEMPTS: "${OUTBOX_MAX_ATTEMPTS:-20}"
+      OUTBOX_RETENTION: "${OUTBOX_RETENTION:-168h}"
       HTTP_HOST: 0.0.0.0
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: json
@@ -110,5 +149,10 @@ services:
       SESSION_ENCRYPTION_KEY: ${DISPLAY_SESSION_KEY:?Set DISPLAY_SESSION_KEY}
     ports: ["127.0.0.1:3002:3000"]
 
+networks:
+  messaging:
+    internal: true
+
 volumes:
+  nats-data:
   postgres-data:

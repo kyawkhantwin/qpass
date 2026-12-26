@@ -16,7 +16,7 @@ type TxRepository interface {
 	HasActiveTicket(ctx context.Context, branchID, counterID string) (bool, error)
 	BranchActive(ctx context.Context, branchID string) (exists, active bool, err error)
 	Update(ctx context.Context, branchID, id string, input UpdateInput) (Counter, error)
-	UpdateStatus(ctx context.Context, branchID, id, status string) (Counter, error)
+	UpdateStatus(ctx context.Context, branchID, id, previous, status string) (Counter, error)
 	LockOperator(ctx context.Context, userID string) (OperatorCandidate, error)
 	SetOperator(ctx context.Context, branchID, id string, userID *string) (Counter, error)
 	CountValidBranchServices(ctx context.Context, branchID string, serviceIDs []string) (int, error)

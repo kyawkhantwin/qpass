@@ -47,7 +47,7 @@ func (f *fakeCounterRepo) Update(_ context.Context, _ string, _ string, in Updat
 	}
 	return f.c, nil
 }
-func (f *fakeCounterRepo) UpdateStatus(_ context.Context, _ string, _ string, status string) (Counter, error) {
+func (f *fakeCounterRepo) UpdateStatus(_ context.Context, _ string, _ string, _ string, status string) (Counter, error) {
 	f.c.Status = status
 	return f.c, nil
 }

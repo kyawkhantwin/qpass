@@ -39,6 +39,9 @@ func (s Service) now() time.Time {
 }
 
 func (s Service) publish(ctx context.Context, note QueueNotification) {
+	if note.EventID == "" {
+		return
+	}
 	fields := []slog.Attr{
 		slog.String("audit_event_id", note.EventID),
 		slog.Int64("branch_revision", note.BranchRevision),
@@ -75,6 +78,7 @@ func (s Service) GenerateTicket(ctx context.Context, actor identity.Principal, r
 
 	var result GenerateResult
 	var event domain.Event
+	var note QueueNotification
 	var svcState ServiceState
 
 	err = s.Repo.WithinTransaction(ctx, func(tx TxRepository) error {
@@ -157,26 +161,12 @@ func (s Service) GenerateTicket(ctx context.Context, actor identity.Principal, r
 		if err != nil {
 			return err
 		}
+		ticket.BranchTimezone = branch.Timezone
 		ticket.ServiceName = svcState.Name
 		ticket.ServiceNameMM = svcState.NameMM
 		ticket.ServicePrefix = svcState.Prefix
 		result = GenerateResult{Ticket: ticket, Created: true}
-		return nil
-	})
-	if err != nil {
-		return GenerateResult{}, err
-	}
-
-	if branch, lookupErr := s.Repo.BranchInfo(ctx, branchID); lookupErr == nil {
-		result.Ticket.BranchTimezone = branch.Timezone
-	}
-	if !result.Created {
-		observability.Log(ctx, s.Logger, slog.LevelInfo, "queue.issue.replayed", "Existing ticket returned for a repeated issuance request",
-			slog.String("outcome", "DUPLICATE"), slog.String("resource_id", result.Ticket.ID),
-			slog.String("issue_request_id", requestID))
-	}
-	if result.Created {
-		s.publish(ctx, QueueNotification{
+		note = QueueNotification{
 			EventID:        event.ID,
 			BranchRevision: event.BranchRevision,
 			RequestID:      event.RequestID,
@@ -196,7 +186,23 @@ func (s Service) GenerateTicket(ctx context.Context, actor identity.Principal, r
 				ServiceName:    result.Ticket.ServiceName,
 				ServiceNameMM:  result.Ticket.ServiceNameMM,
 			},
-		})
+		}
+		return tx.Enqueue(ctx, note)
+	})
+	if err != nil {
+		return GenerateResult{}, err
+	}
+
+	if !result.Created {
+		if branch, lookupErr := s.Repo.BranchInfo(ctx, branchID); lookupErr == nil {
+			result.Ticket.BranchTimezone = branch.Timezone
+		}
+		observability.Log(ctx, s.Logger, slog.LevelInfo, "queue.issue.replayed", "Existing ticket returned for a repeated issuance request",
+			slog.String("outcome", "DUPLICATE"), slog.String("resource_id", result.Ticket.ID),
+			slog.String("issue_request_id", requestID))
+	}
+	if result.Created {
+		s.publish(ctx, note)
 	}
 	return result, nil
 }
@@ -213,10 +219,11 @@ func (s Service) CallNext(ctx context.Context, actor identity.Principal, request
 
 	var out CallNextResult
 	var event domain.Event
+	var note QueueNotification
 	var counter CounterState
 	var svc ServiceState
 
-	err = s.Repo.WithinTransaction(ctx, func(tx TxRepository) error {
+	err = s.command(ctx, actor, branchID, requestID, []string{"call-next"}, &out, &note, func(tx TxRepository) error {
 		branch, err := tx.LockBranch(ctx, branchID)
 		if err != nil {
 			return err
@@ -289,14 +296,7 @@ func (s Service) CallNext(ctx context.Context, actor identity.Principal, request
 			return err
 		}
 		out = CallNextResult{Ticket: &updated, Result: "CALLED"}
-		return nil
-	})
-	if err != nil {
-		return CallNextResult{}, err
-	}
-
-	if out.Ticket != nil {
-		s.publish(ctx, QueueNotification{
+		note = QueueNotification{
 			EventID:        event.ID,
 			BranchRevision: event.BranchRevision,
 			RequestID:      event.RequestID,
@@ -319,7 +319,15 @@ func (s Service) CallNext(ctx context.Context, actor identity.Principal, request
 				CounterCode:    counter.Code,
 				CounterName:    counter.Name,
 			},
-		})
+		}
+		return tx.Enqueue(ctx, note)
+	})
+	if err != nil {
+		return CallNextResult{}, err
+	}
+
+	if out.Ticket != nil {
+		s.publish(ctx, note)
 	}
 	return out, nil
 }
@@ -366,9 +374,10 @@ func (s Service) operateCounterTicket(
 	var updated domain.Ticket
 	var previousStatus domain.TicketStatus
 	var event domain.Event
+	var note QueueNotification
 	var counter CounterState
 
-	err = s.Repo.WithinTransaction(ctx, func(tx TxRepository) error {
+	err = s.command(ctx, actor, branchID, requestID, []string{notificationType, ticketID}, &updated, &note, func(tx TxRepository) error {
 		counter, err = tx.LockCounterByOperator(ctx, branchID, actor.Subject)
 		if err != nil {
 			return err
@@ -429,36 +438,40 @@ func (s Service) operateCounterTicket(
 			EventType: eventType,
 			Metadata:  meta,
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		note = QueueNotification{
+			EventID:        event.ID,
+			BranchRevision: event.BranchRevision,
+			RequestID:      event.RequestID,
+			Type:           notificationType,
+			BranchID:       branchID,
+			OccurredAt:     event.CreatedAt,
+			DisplayPublic:  displayPublic,
+			Data: NotificationData{
+				TicketID:       updated.ID,
+				BusinessDate:   updated.BusinessDate,
+				QueuedAt:       &updated.QueuedAt,
+				Priority:       updated.Priority,
+				PreviousStatus: previousStatus,
+				TicketNumber:   updated.TicketNumber,
+				Status:         updated.Status,
+				ServiceID:      updated.ServiceID,
+				ServiceName:    updated.ServiceName,
+				ServiceNameMM:  updated.ServiceNameMM,
+				CounterID:      counter.ID,
+				CounterCode:    counter.Code,
+				CounterName:    counter.Name,
+			},
+		}
+		return tx.Enqueue(ctx, note)
 	})
 	if err != nil {
 		return domain.Ticket{}, err
 	}
 
-	s.publish(ctx, QueueNotification{
-		EventID:        event.ID,
-		BranchRevision: event.BranchRevision,
-		RequestID:      event.RequestID,
-		Type:           notificationType,
-		BranchID:       branchID,
-		OccurredAt:     event.CreatedAt,
-		DisplayPublic:  displayPublic,
-		Data: NotificationData{
-			TicketID:       updated.ID,
-			BusinessDate:   updated.BusinessDate,
-			QueuedAt:       &updated.QueuedAt,
-			Priority:       updated.Priority,
-			PreviousStatus: previousStatus,
-			TicketNumber:   updated.TicketNumber,
-			Status:         updated.Status,
-			ServiceID:      updated.ServiceID,
-			ServiceName:    updated.ServiceName,
-			ServiceNameMM:  updated.ServiceNameMM,
-			CounterID:      counter.ID,
-			CounterCode:    counter.Code,
-			CounterName:    counter.Name,
-		},
-	})
+	s.publish(ctx, note)
 	return updated, nil
 }
 
@@ -475,10 +488,11 @@ func (s Service) Transfer(ctx context.Context, actor identity.Principal, ticketI
 	var updated domain.Ticket
 	var previousStatus domain.TicketStatus
 	var event domain.Event
+	var note QueueNotification
 	var fromServiceID string
 	var counter CounterState
 
-	err = s.Repo.WithinTransaction(ctx, func(tx TxRepository) error {
+	err = s.command(ctx, actor, branchID, requestID, []string{"transfer", ticketID, targetServiceID, reason}, &updated, &note, func(tx TxRepository) error {
 		counter, err = tx.LockCounterByOperator(ctx, branchID, actor.Subject)
 		if err != nil {
 			return err
@@ -504,7 +518,7 @@ func (s Service) Transfer(ctx context.Context, actor identity.Principal, ticketI
 				Field: "target_service_id", Code: "SAME_SERVICE", Message: "target_service_id must be different from current service_id.",
 			})
 		}
-		targetSvc, err := tx.LockService(ctx, branchID, targetServiceID)
+		targetSvc, err := tx.TransferTarget(ctx, branchID, targetServiceID)
 		if err != nil {
 			return err
 		}
@@ -548,38 +562,42 @@ func (s Service) Transfer(ctx context.Context, actor identity.Principal, ticketI
 			EventType: domain.EventTransferred,
 			Metadata:  meta,
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		note = QueueNotification{
+			EventID:        event.ID,
+			BranchRevision: event.BranchRevision,
+			RequestID:      event.RequestID,
+			Type:           "queue.ticket.transferred",
+			BranchID:       branchID,
+			OccurredAt:     event.CreatedAt,
+			DisplayPublic:  true,
+			Data: NotificationData{
+				TicketID:       updated.ID,
+				BusinessDate:   updated.BusinessDate,
+				QueuedAt:       &updated.QueuedAt,
+				Priority:       updated.Priority,
+				PreviousStatus: previousStatus,
+				TicketNumber:   updated.TicketNumber,
+				Status:         updated.Status,
+				ServiceID:      updated.ServiceID,
+				ServiceName:    updated.ServiceName,
+				ServiceNameMM:  updated.ServiceNameMM,
+				CounterID:      counter.ID,
+				CounterCode:    counter.Code,
+				CounterName:    counter.Name,
+				FromServiceID:  fromServiceID,
+				ToServiceID:    targetServiceID,
+			},
+		}
+		return tx.Enqueue(ctx, note)
 	})
 	if err != nil {
 		return domain.Ticket{}, err
 	}
 
-	s.publish(ctx, QueueNotification{
-		EventID:        event.ID,
-		BranchRevision: event.BranchRevision,
-		RequestID:      event.RequestID,
-		Type:           "queue.ticket.transferred",
-		BranchID:       branchID,
-		OccurredAt:     event.CreatedAt,
-		DisplayPublic:  true,
-		Data: NotificationData{
-			TicketID:       updated.ID,
-			BusinessDate:   updated.BusinessDate,
-			QueuedAt:       &updated.QueuedAt,
-			Priority:       updated.Priority,
-			PreviousStatus: previousStatus,
-			TicketNumber:   updated.TicketNumber,
-			Status:         updated.Status,
-			ServiceID:      updated.ServiceID,
-			ServiceName:    updated.ServiceName,
-			ServiceNameMM:  updated.ServiceNameMM,
-			CounterID:      counter.ID,
-			CounterCode:    counter.Code,
-			CounterName:    counter.Name,
-			FromServiceID:  fromServiceID,
-			ToServiceID:    targetServiceID,
-		},
-	})
+	s.publish(ctx, note)
 	return updated, nil
 }
 
@@ -593,8 +611,9 @@ func (s Service) Cancel(ctx context.Context, actor identity.Principal, requested
 	var updated domain.Ticket
 	var previousStatus domain.TicketStatus
 	var event domain.Event
+	var note QueueNotification
 
-	err = s.Repo.WithinTransaction(ctx, func(tx TxRepository) error {
+	err = s.command(ctx, actor, branchID, requestID, []string{"cancel", ticketID, reason}, &updated, &note, func(tx TxRepository) error {
 		ticket, err := tx.LockTicket(ctx, branchID, ticketID)
 		if err != nil {
 			return err
@@ -637,33 +656,37 @@ func (s Service) Cancel(ctx context.Context, actor identity.Principal, requested
 			EventType: domain.EventCancelled,
 			Metadata:  meta,
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		note = QueueNotification{
+			EventID:        event.ID,
+			BranchRevision: event.BranchRevision,
+			RequestID:      event.RequestID,
+			Type:           "queue.ticket.cancelled",
+			BranchID:       branchID,
+			OccurredAt:     event.CreatedAt,
+			DisplayPublic:  true,
+			Data: NotificationData{
+				TicketID:       updated.ID,
+				BusinessDate:   updated.BusinessDate,
+				QueuedAt:       &updated.QueuedAt,
+				Priority:       updated.Priority,
+				PreviousStatus: previousStatus,
+				TicketNumber:   updated.TicketNumber,
+				Status:         updated.Status,
+				ServiceID:      updated.ServiceID,
+				ServiceName:    updated.ServiceName,
+				ServiceNameMM:  updated.ServiceNameMM,
+			},
+		}
+		return tx.Enqueue(ctx, note)
 	})
 	if err != nil {
 		return domain.Ticket{}, err
 	}
 
-	s.publish(ctx, QueueNotification{
-		EventID:        event.ID,
-		BranchRevision: event.BranchRevision,
-		RequestID:      event.RequestID,
-		Type:           "queue.ticket.cancelled",
-		BranchID:       branchID,
-		OccurredAt:     event.CreatedAt,
-		DisplayPublic:  true,
-		Data: NotificationData{
-			TicketID:       updated.ID,
-			BusinessDate:   updated.BusinessDate,
-			QueuedAt:       &updated.QueuedAt,
-			Priority:       updated.Priority,
-			PreviousStatus: previousStatus,
-			TicketNumber:   updated.TicketNumber,
-			Status:         updated.Status,
-			ServiceID:      updated.ServiceID,
-			ServiceName:    updated.ServiceName,
-			ServiceNameMM:  updated.ServiceNameMM,
-		},
-	})
+	s.publish(ctx, note)
 	return updated, nil
 }
 
@@ -754,7 +777,15 @@ func (s Service) ListTicketEvents(ctx context.Context, actor identity.Principal,
 	return s.Repo.ListTicketEvents(ctx, branchID, ticketID, limit, offset)
 }
 
-func (s Service) DisplayState(ctx context.Context, actor identity.Principal, requestedBranch string) (DisplayState, error) {
+func (s Service) DisplayState(ctx context.Context, actor identity.Principal, requestedBranch string, waitingLimits ...int) (DisplayState, error) {
+	waitingLimit := 200
+	if len(waitingLimits) > 0 {
+		waitingLimit = waitingLimits[0]
+	}
+	return s.DisplaySnapshot(ctx, actor, requestedBranch, waitingLimit, DisplayAll)
+}
+
+func (s Service) DisplaySnapshot(ctx context.Context, actor identity.Principal, requestedBranch string, waitingLimit int, view DisplayView) (DisplayState, error) {
 	branchID, err := resolveBranch(actor, requestedBranch)
 	if err != nil {
 		return DisplayState{}, err
@@ -770,7 +801,7 @@ func (s Service) DisplayState(ctx context.Context, actor identity.Principal, req
 	if err != nil {
 		return DisplayState{}, apperror.Conflict("INVALID_BRANCH_TIMEZONE", "Branch timezone configuration is invalid.")
 	}
-	state, err := s.Repo.DisplayState(ctx, branch, bDate)
+	state, err := s.Repo.DisplayState(ctx, branch, bDate, max(0, min(200, waitingLimit)), view)
 	if err != nil {
 		return DisplayState{}, err
 	}
@@ -794,6 +825,13 @@ func (s Service) ResetServiceSequence(ctx context.Context, actor identity.Princi
 		}
 		if !branch.Active {
 			return apperror.Conflict("BRANCH_INACTIVE", "Branch is inactive.")
+		}
+		svc, err := tx.LockService(ctx, branchID, serviceID)
+		if err != nil {
+			return err
+		}
+		if !svc.Active {
+			return apperror.Conflict("SERVICE_INACTIVE", "Service is currently inactive.")
 		}
 		date, err := domain.BusinessDate(s.now(), branch.Timezone)
 		if err != nil {

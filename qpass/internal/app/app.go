@@ -22,6 +22,8 @@ import (
 	"qpass/internal/modules/user"
 	"qpass/internal/platform/config"
 	"qpass/internal/platform/httpapi"
+	"qpass/internal/platform/messaging"
+	"qpass/internal/platform/outbox"
 	"qpass/internal/platform/realtime"
 	"qpass/internal/platform/security"
 	"qpass/internal/platform/validation"
@@ -57,22 +59,32 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	cancel()
 
 	validator := validation.New()
-	limiter := httpapi.NewRateLimiter(10000, 10*time.Minute)
+	var limiter *httpapi.RateLimiter
+	if cfg.RateLimitEnabled {
+		limiter = httpapi.NewRateLimiter(10000, 10*time.Minute)
+	}
 	hub := realtime.NewHub(cfg.WSMaxConnectionsPerBranch)
-	tickets := realtime.NewTicketStore(cfg.WSTicketTTL, 10000)
-	publisher := realtime.Publisher{Hub: hub}
+	tickets := realtime.NewSharedTicketStore(pool, cfg.WSTicketTTL, 10000)
+	route := outbox.Route{Mode: cfg.Messaging.Mode, Epoch: cfg.Messaging.Epoch}
+	broker := messaging.New(pool, cfg.Messaging, logger, hub)
+	run, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); broker.Run(run) }()
+	defer func() { stop(); <-done }()
 
 	router := healthRouter(pool.Ping, &ready, cfg.QueryTimeout, cfg.Version)
-	guard := auth.Register(router, authentication, logger, cfg.QueryTimeout, cfg.MaxBodyBytes)
+	guard := auth.Register(router, authentication, logger, cfg.QueryTimeout, cfg.MaxBodyBytes, cfg.RateLimitEnabled)
 
+	router.HandleFunc("GET /health/messaging", broker.Health)
+	router.Handle("GET /metrics", guard.Require("branch.manage", broker.Metrics))
 	branch.Register(router, guard.Require, branch.Service{Repo: branch.Postgres{DB: pool}}, logger, cfg.MaxBodyBytes)
 	user.Register(router, guard.Require, user.Service{Repo: user.Postgres{DB: pool, Logger: logger}, Passwords: passwords}, validator, logger, cfg.MaxBodyBytes)
 	service.Register(router, guard.Require, service.Service{Repo: service.Postgres{DB: pool, Logger: logger}}, validator, logger, cfg.MaxBodyBytes)
-	counter.Register(router, guard.Require, counter.Service{Repo: counter.Postgres{DB: pool, Logger: logger}}, validator, logger, cfg.MaxBodyBytes)
+	counter.Register(router, guard.Require, counter.Service{Repo: counter.Postgres{Delivery: route, DB: pool, Logger: logger}}, validator, logger, cfg.MaxBodyBytes)
 
 	queueSvc := queueapp.Service{
-		Repo:      queuepostgres.Repository{DB: pool, Logger: logger},
-		Publisher: publisher,
+		Repo:      queuepostgres.Repository{Delivery: route, DB: pool, Logger: logger},
+		Publisher: broker.Direct(),
 		Logger:    logger,
 		Now:       time.Now,
 	}

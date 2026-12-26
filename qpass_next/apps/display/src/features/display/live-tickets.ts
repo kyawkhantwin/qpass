@@ -1,7 +1,7 @@
-import type { displayState } from "@qms/api-client/endpoints/display"
+import type { displaySnapshot } from "@qms/api-client/endpoints/display"
 import type { createRealtimeConnection } from "@qms/realtime/client"
 
-type DisplayState = Awaited<ReturnType<typeof displayState>>["data"]
+type DisplayState = Awaited<ReturnType<typeof displaySnapshot>>["data"]
 type QueueNotification = Parameters<Parameters<typeof createRealtimeConnection>[0]["onEvent"]>[0]
 
 type ActiveTicket = Pick<DisplayState["active_calls"][number],

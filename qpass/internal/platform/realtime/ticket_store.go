@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"sync"
 	"time"
 
@@ -18,6 +19,7 @@ type ConnectionTicket struct {
 
 // TicketStore manages short-lived, single-use WebSocket connection tickets.
 type TicketStore struct {
+	db         *pgxpool.Pool
 	mu         sync.Mutex
 	entries    map[[32]byte]ConnectionTicket
 	maxEntries int
@@ -48,6 +50,9 @@ func (s *TicketStore) Issue(principal identity.Principal, branchID string) (toke
 	token = base64.RawURLEncoding.EncodeToString(raw)
 	digest := sha256.Sum256([]byte(token))
 
+	if s.db != nil {
+		return token, max(1, int(s.ttl.Seconds())), s.store(digest, principal, branchID)
+	}
 	now := s.now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -69,8 +74,10 @@ func (s *TicketStore) Consume(token string) (ConnectionTicket, bool) {
 		return ConnectionTicket{}, false
 	}
 	digest := sha256.Sum256([]byte(token))
+	if s.db != nil {
+		return s.take(digest)
+	}
 	now := s.now()
-
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

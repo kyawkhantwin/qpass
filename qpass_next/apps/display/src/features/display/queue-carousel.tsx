@@ -1,6 +1,8 @@
-﻿"use client"
+"use client"
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
+
+import { carouselPage } from "./carousel-page"
 
 // Browsers store timeout delays as signed 32-bit milliseconds.
 const maxTimeout = 2_147_483_647
@@ -9,7 +11,8 @@ function useCapacity(maxColumns: number, heightScale: number) {
   const viewport = useRef<HTMLDivElement>(null)
   const probe = useRef<HTMLUListElement>(null)
   const [size, setSize] = useState({ columns: 1, rows: 1, rowHeight: 0 })
-  useEffect(() => {
+  // Measure before paint so a remounted page never flashes just one card.
+  useLayoutEffect(() => {
     const element = viewport.current
     const sample = probe.current
     if (!element || !sample) return
@@ -52,17 +55,17 @@ export function QueueCarousel<T>({
 }) {
   const { viewport, probe, columns, rows, rowHeight } = useCapacity(maxColumns, heightScale)
   const perSlide = columns * rows
-  const [rotation, setRotation] = useState<{ index: number; previous?: string[]; revision: number }>({
+  const [rotation, setRotation] = useState<{ index: number; previous?: string[]; pending?: string[]; revision: number }>({
     index: 0, revision: 0,
   })
   const latest = items.map(itemKey)
   const byID = new Map(items.map((item) => [itemKey(item), item]))
   const rotating = latest.length > perSlide
-  const lastIndex = Math.max(0, Math.ceil(latest.length / perSlide) - 1)
-  const index = Math.min(rotation.index, lastIndex)
-  const current = latest.slice(index * perSlide, (index + 1) * perSlide)
-  const currentSlide = useRef({ index, lastIndex, current })
-  useEffect(() => { currentSlide.current = { index, lastIndex, current } })
+  const { current, remaining, restarted } = carouselPage(latest, perSlide, rotation.pending)
+  const index = restarted ? 0 : rotation.index
+  const lastIndex = index + Math.ceil(remaining.length / Math.max(1, perSlide - 1))
+  const currentSlide = useRef({ index, remaining, current })
+  useLayoutEffect(() => { currentSlide.current = { index, remaining, current } })
 
   useEffect(() => {
     if (!rotating) return
@@ -78,10 +81,11 @@ export function QueueCarousel<T>({
         return
       }
       const frame = currentSlide.current
-      const wrap = frame.index >= frame.lastIndex
+      const wrap = frame.remaining.length === 0
       setRotation((previous) => ({
         index: wrap ? 0 : frame.index + 1,
         previous: frame.current,
+        pending: wrap ? undefined : frame.remaining,
         revision: previous.revision + 1,
       }))
       nextSlideAt = performance.now() + interval

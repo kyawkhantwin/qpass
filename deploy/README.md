@@ -20,7 +20,7 @@ Point DNS `A`/`AAAA` records for all four hostnames to the server before issuing
 - `register.utsmyanmar.com/qpass-backend:1.6.0`
 - `register.utsmyanmar.com/qpass-admin:1.6.0`
 - `register.utsmyanmar.com/qpass-cashier:1.6.0`
-- `register.utsmyanmar.com/qpass-display:1.6.3`
+- `register.utsmyanmar.com/qpass-display:1.6.4`
 
 Build and publish the release from the repository root:
 
@@ -37,8 +37,8 @@ done
 
 docker build --platform linux/amd64 -f qpass_next/deploy/Dockerfile \
   --build-arg APP_NAME=display \
-  -t register.utsmyanmar.com/qpass-display:1.6.3 ./qpass_next
-docker push register.utsmyanmar.com/qpass-display:1.6.3
+  -t register.utsmyanmar.com/qpass-display:1.6.4 ./qpass_next
+docker push register.utsmyanmar.com/qpass-display:1.6.4
 ```
 
 ## Server setup

@@ -182,7 +182,7 @@ func (r Repository) ListTicketEvents(ctx context.Context, branchID, ticketID str
 	return items, total, err
 }
 
-func (r Repository) DisplayState(ctx context.Context, branch application.BranchInfo, businessDate string) (application.DisplayState, error) {
+func (r Repository) DisplayState(ctx context.Context, branch application.BranchInfo, businessDate string, waitingLimit int, view application.DisplayView) (application.DisplayState, error) {
 	state := application.DisplayState{
 		Branch:         branch,
 		BusinessDate:   businessDate,
@@ -192,56 +192,28 @@ func (r Repository) DisplayState(ctx context.Context, branch application.BranchI
 		WaitingTickets: make([]application.DisplayWaitingTicket, 0),
 	}
 	err := database.WithTransaction(ctx, r.DB, r.Logger, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT revision FROM queue_branch_revisions WHERE branch_id = $1), 0)`, branch.ID).Scan(&state.BranchRevision); err != nil {
-			return err
-		}
-		activeRows, err := tx.Query(ctx, `
+		// One round trip for the selected reads, all on the same repeatable-read snapshot.
+		var batch pgx.Batch
+		batch.Queue(`SELECT COALESCE((SELECT revision FROM queue_branch_revisions WHERE branch_id = $1), 0)`, branch.ID)
+		if view != application.DisplayWaiting {
+			batch.Queue(`
 			SELECT `+ticketJoinedCols+`
 			FROM queue_tickets qt
 			JOIN services s ON s.branch_id = qt.branch_id AND s.id = qt.service_id
 			LEFT JOIN counters c ON c.branch_id = qt.branch_id AND c.id = qt.counter_id
 			WHERE qt.branch_id = $1 AND qt.business_date = $2::date AND qt.status IN ('CALLED', 'SERVING')
 			ORDER BY qt.called_at DESC NULLS LAST, qt.id ASC`, branch.ID, businessDate)
-		if err != nil {
-			return err
 		}
-		for activeRows.Next() {
-			t, err := scanJoinedTicket(activeRows)
-			if err != nil {
-				activeRows.Close()
-				return err
-			}
-			state.ActiveCalls = append(state.ActiveCalls, t)
-		}
-		if err := activeRows.Err(); err != nil {
-			activeRows.Close()
-			return err
-		}
-		activeRows.Close()
-
-		waitingTickets, err := tx.Query(ctx, `
+		if view != application.DisplayActive {
+			batch.Queue(`
 			SELECT qt.ticket_number, s.name, qt.id::text, qt.priority, qt.queued_at
 			FROM queue_tickets qt
 			JOIN services s ON s.branch_id = qt.branch_id AND s.id = qt.service_id AND s.is_active
 			WHERE qt.branch_id = $1 AND qt.business_date = $2::date AND qt.status = 'WAITING'
-			ORDER BY qt.priority DESC, qt.queued_at, qt.id LIMIT 200`, branch.ID, businessDate)
-		if err != nil {
-			return err
+			ORDER BY qt.priority DESC, qt.queued_at, qt.id LIMIT $3`, branch.ID, businessDate, waitingLimit)
 		}
-		for waitingTickets.Next() {
-			var ticket application.DisplayWaitingTicket
-			if err := waitingTickets.Scan(&ticket.Number, &ticket.Service, &ticket.ID, &ticket.Priority, &ticket.QueuedAt); err != nil {
-				waitingTickets.Close()
-				return err
-			}
-			state.WaitingTickets = append(state.WaitingTickets, ticket)
-		}
-		waitingTickets.Close()
-		if err := waitingTickets.Err(); err != nil {
-			return err
-		}
-
-		recentRows, err := tx.Query(ctx, `
+		if view == application.DisplayAll {
+			batch.Queue(`
 			SELECT `+ticketJoinedCols+`
 			FROM queue_tickets qt
 			JOIN services s ON s.branch_id = qt.branch_id AND s.id = qt.service_id
@@ -249,24 +221,9 @@ func (r Repository) DisplayState(ctx context.Context, branch application.BranchI
 			WHERE qt.branch_id = $1 AND qt.business_date = $2::date AND qt.called_at IS NOT NULL
 			ORDER BY qt.called_at DESC, qt.id ASC
 			LIMIT 10`, branch.ID, businessDate)
-		if err != nil {
-			return err
 		}
-		for recentRows.Next() {
-			t, err := scanJoinedTicket(recentRows)
-			if err != nil {
-				recentRows.Close()
-				return err
-			}
-			state.RecentCalls = append(state.RecentCalls, t)
-		}
-		if err := recentRows.Err(); err != nil {
-			recentRows.Close()
-			return err
-		}
-		recentRows.Close()
-
-		waitRows, err := tx.Query(ctx, `
+		if view != application.DisplayActive {
+			batch.Queue(`
 			SELECT s.id::text, s.name, COALESCE(s.name_mm, ''), s.prefix,
 				COUNT(qt.id)::int AS waiting_count
 			FROM services s
@@ -278,6 +235,75 @@ func (r Repository) DisplayState(ctx context.Context, branch application.BranchI
 			WHERE s.branch_id = $1 AND s.is_active = true
 			GROUP BY s.id, s.name, s.name_mm, s.prefix, s.display_order
 			ORDER BY s.display_order ASC, s.name ASC, s.id ASC`, branch.ID, businessDate)
+		}
+		results := tx.SendBatch(ctx, &batch)
+		defer results.Close()
+		if err := results.QueryRow().Scan(&state.BranchRevision); err != nil {
+			return err
+		}
+		if view != application.DisplayWaiting {
+			activeRows, err := results.Query()
+			if err != nil {
+				return err
+			}
+			for activeRows.Next() {
+				t, err := scanJoinedTicket(activeRows)
+				if err != nil {
+					activeRows.Close()
+					return err
+				}
+				state.ActiveCalls = append(state.ActiveCalls, t)
+			}
+			if err := activeRows.Err(); err != nil {
+				activeRows.Close()
+				return err
+			}
+			activeRows.Close()
+
+		}
+		if view != application.DisplayActive {
+			waitingTickets, err := results.Query()
+			if err != nil {
+				return err
+			}
+			for waitingTickets.Next() {
+				var ticket application.DisplayWaitingTicket
+				if err := waitingTickets.Scan(&ticket.Number, &ticket.Service, &ticket.ID, &ticket.Priority, &ticket.QueuedAt); err != nil {
+					waitingTickets.Close()
+					return err
+				}
+				state.WaitingTickets = append(state.WaitingTickets, ticket)
+			}
+			waitingTickets.Close()
+			if err := waitingTickets.Err(); err != nil {
+				return err
+			}
+
+		}
+		if view == application.DisplayAll {
+			recentRows, err := results.Query()
+			if err != nil {
+				return err
+			}
+			for recentRows.Next() {
+				t, err := scanJoinedTicket(recentRows)
+				if err != nil {
+					recentRows.Close()
+					return err
+				}
+				state.RecentCalls = append(state.RecentCalls, t)
+			}
+			if err := recentRows.Err(); err != nil {
+				recentRows.Close()
+				return err
+			}
+			recentRows.Close()
+
+		}
+		if view == application.DisplayActive {
+			return results.Close()
+		}
+		waitRows, err := results.Query()
 		if err != nil {
 			return err
 		}
@@ -290,7 +316,10 @@ func (r Repository) DisplayState(ctx context.Context, branch application.BranchI
 			state.TotalWaiting += wc.WaitingCount
 			state.WaitingCounts = append(state.WaitingCounts, wc)
 		}
-		return waitRows.Err()
+		if err := waitRows.Err(); err != nil {
+			return err
+		}
+		return results.Close()
 	})
 	return state, err
 }

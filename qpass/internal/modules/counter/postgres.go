@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"qpass/internal/platform/outbox"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -12,11 +13,15 @@ import (
 )
 
 type Postgres struct {
-	DB     *pgxpool.Pool
-	Logger *slog.Logger
+	Delivery outbox.Route
+	DB       *pgxpool.Pool
+	Logger   *slog.Logger
 }
 
-type txRepo struct{ pgx.Tx }
+type txRepo struct {
+	pgx.Tx
+	delivery outbox.Route
+}
 
 const counterColumns = `id::text, branch_id::text, user_id::text, code, name, status, is_active, created_at, updated_at`
 
@@ -88,7 +93,7 @@ func (p Postgres) Get(ctx context.Context, branchID, id string) (Counter, error)
 	var c Counter
 	err := database.WithTransaction(ctx, p.DB, p.Logger, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		var err error
-		c, err = txRepo{tx}.GetWithServices(ctx, branchID, id)
+		c, err = txRepo{tx, p.Delivery}.GetWithServices(ctx, branchID, id)
 		return err
 	})
 	return c, err
@@ -138,7 +143,7 @@ func (p Postgres) Create(ctx context.Context, input CreateInput) (Counter, error
 
 func (p Postgres) WithinTransaction(ctx context.Context, fn func(TxRepository) error) error {
 	return database.WithTransaction(ctx, p.DB, p.Logger, pgx.TxOptions{}, func(tx pgx.Tx) error {
-		return fn(txRepo{tx})
+		return fn(txRepo{tx, p.Delivery})
 	})
 }
 
@@ -190,7 +195,7 @@ func (t txRepo) Update(ctx context.Context, branchID, id string, input UpdateInp
 	return c, nil
 }
 
-func (t txRepo) UpdateStatus(ctx context.Context, branchID, id, status string) (Counter, error) {
+func (t txRepo) UpdateStatus(ctx context.Context, branchID, id, previous, status string) (Counter, error) {
 	c, err := scanCounter(t.QueryRow(ctx, `
 		UPDATE counters SET status = $3, updated_at = clock_timestamp()
 		WHERE branch_id = $1 AND id = $2
@@ -201,7 +206,7 @@ func (t txRepo) UpdateStatus(ctx context.Context, branchID, id, status string) (
 	if err := hydrateServices(ctx, t.Tx, branchID, &c); err != nil {
 		return c, err
 	}
-	return c, nil
+	return c, t.delivery.Counter(ctx, t.Tx, branchID, id, c.Code, previous, status, c.UserID)
 }
 
 func (t txRepo) LockOperator(ctx context.Context, userID string) (OperatorCandidate, error) {
